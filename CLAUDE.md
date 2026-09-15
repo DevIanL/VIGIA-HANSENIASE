@@ -156,9 +156,13 @@ Estas não podem ser simplificadas, adiadas nem "otimizadas" em nenhuma sessão.
    que a enfermagem tenha validado no mês corrente: Beta hCG **negativo** *e* aplicação do
    anticoncepcional injetável. Existe um desvio físico real no ambulatório em que o paciente sai do
    médico direto para a farmácia, pulando a enfermagem — o software existe para fechar essa porta.
-2. **Ciclo de 28 dias.** Retorno obrigatório a cada 28 dias para a PQT (6 meses PB, 12 meses MB),
-   com dose supervisionada na clínica e o restante domiciliar. Atraso muda a cor do paciente no
-   dashboard.
+2. **Ciclo de 28 dias.** Retorno obrigatório a cada 28 dias para a PQT (6 doses PB, 12 doses
+   MB), com dose supervisionada na clínica e o restante domiciliar. Limiares de cor definidos
+   com a equipe: **amarelo a partir do dia 21** (retorno se aproximando — é a janela para
+   busca ativa) e **vermelho a partir do dia 29** (faltou), sem tolerância. Vivem em
+   `vigilancia/tasks.py` como `DIAS_ALERTA_AMARELO` e `DIAS_ALERTA_VERMELHO`, e
+   `classificar_retorno` é a **única** fonte dessa decisão: o dashboard da Tarefa 4.2 chama a
+   mesma função em vez de reimplementar a regra.
 3. **Caso "Descartado" continua no banco.** Encerra a jornada clínica, mas o registro permanece
    para estatística de produtividade — sem virar paciente ativo.
 4. **Contato com teste rápido reagente entra em monitoramento preventivo.** Só vira paciente ativo
@@ -178,7 +182,6 @@ Anotadas para não serem inventadas. Perguntar quando a tarefa correspondente ch
 | Pendência | Onde importa |
 |---|---|
 | Algoritmo exato do GIF (vou implementar pelo padrão do Ministério da Saúde e submeter à validação) | Tarefa 4.4 |
-| Limiares de cor do dashboard: a partir de que dia fica amarelo e a partir de qual fica vermelho | Tarefas 3.1 e 4.2 |
 | Esquema terapêutico: PQT-U (esquema único atual) ou PQT clássico PB/MB, e a lista de tipos de cartela | Tarefas 1.4 e 4.6 |
 | Lista oficial de nervos e pontos de monofilamento do formulário da ANS | Tarefas 1.3 e 4.4 |
 | Validade da validação de planejamento familiar — adotei **mês-calendário** (`mes_referencia` normalizado para o dia 1). As datas do exame e da aplicação ficam gravadas, então migrar para 30 dias corridos é só trocar a consulta | Tarefa 4.6 |

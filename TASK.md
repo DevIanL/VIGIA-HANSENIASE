@@ -50,7 +50,7 @@ Este documento guia a construção do software. A Inteligência Artificial deve 
 ## FASE 3: A Máquina de Alertas (Celery + Redis)
 > **Objetivo:** Construir os fluxos automatizados em background[cite: 12].
 
-- [ ] **Tarefa 3.1: Alerta de Atraso de PQT (Fase 3 do Minimundo)**
+- [x] **Tarefa 3.1: Alerta de Atraso de PQT (Fase 3 do Minimundo)**
   - **Ação:** Criar uma *task* no arquivo `tasks.py` (`@shared_task`) que busque `Registro_Doses` atrasados (mais de 28 dias sem retorno)[cite: 9, 13].
   - **Verificação:** Executar o *worker* do Celery via Docker e verificar o painel de logs.
 
