@@ -327,3 +327,149 @@ class Lesao(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_tipo_lesao_display()} em {self.regiao_anatomica}"
+
+
+class AvaliacaoNeurologica(models.Model):
+    """Avaliação Neurológica Simplificada (ANS).
+
+    Os quatro mapas usam JSONB (ADR 02) porque a ficha é uma matriz bilateral
+    aninhada — nervo por nervo, ponto por ponto — que ficaria hiperfragmentada se
+    virasse tabela relacional.
+
+    Os graus de incapacidade ficam nulos até serem calculados: `NULL` significa
+    "não avaliado", enquanto `0` é a afirmação clínica de que não há incapacidade.
+    O cálculo automático do GIF entra na Tarefa 4.4, após validação do algoritmo
+    do Ministério da Saúde com a equipe.
+    """
+
+    class MomentoAvaliacao(models.TextChoices):
+        INICIAL = "INICIAL", "Inicial / Diagnóstico"
+        RETORNO = "RETORNO", "Retorno"
+        ALTA = "ALTA", "Alta"
+
+    id_avaliacao_neurologica = models.UUIDField(
+        primary_key=True, default=uuid.uuid4, editable=False
+    )
+    data_hora_avaliacao_neurologica = models.DateTimeField(
+        "data e hora do exame", default=timezone.now
+    )
+    momento_avaliacao = models.CharField(
+        "momento do acompanhamento",
+        max_length=50,
+        choices=MomentoAvaliacao.choices,
+        default=MomentoAvaliacao.INICIAL,
+    )
+
+    # --- Grau de Incapacidade Física (GIF): 0, 1 ou 2 ---
+    grau_incapacidade_olhos = models.PositiveSmallIntegerField(
+        "GIF olhos", null=True, blank=True, validators=(MaxValueValidator(2),)
+    )
+    grau_incapacidade_maos = models.PositiveSmallIntegerField(
+        "GIF mãos", null=True, blank=True, validators=(MaxValueValidator(2),)
+    )
+    grau_incapacidade_pes = models.PositiveSmallIntegerField(
+        "GIF pés", null=True, blank=True, validators=(MaxValueValidator(2),)
+    )
+    grau_incapacidade_maior = models.PositiveSmallIntegerField(
+        "GIF maior", null=True, blank=True, validators=(MaxValueValidator(2),)
+    )
+
+    # --- Mapas estruturados (JSONB) ---
+    # A lista oficial de nervos e de pontos de monofilamento ainda depende de
+    # validação com a equipe, por isso o schema interno segue livre por enquanto.
+    mapa_rosto_olhos = models.JSONField("mapa do rosto e olhos", default=dict, blank=True)
+    mapa_palpacao_nervos = models.JSONField("mapa de palpação dos nervos", default=dict, blank=True)
+    mapa_forca_motora = models.JSONField("mapa de força motora", default=dict, blank=True)
+    mapa_sensibilidade_monofilamentos = models.JSONField(
+        "mapa de sensibilidade por monofilamentos", default=dict, blank=True
+    )
+
+    pessoa = models.ForeignKey(
+        Pessoa,
+        on_delete=models.PROTECT,
+        related_name="avaliacoes_neurologicas",
+        db_column="id_pessoa",
+        verbose_name="paciente avaliado",
+    )
+
+    class Meta:
+        db_table = "avaliacao_neurologica"
+        verbose_name = "Avaliação Neurológica"
+        verbose_name_plural = "Avaliações Neurológicas"
+        ordering = ("-data_hora_avaliacao_neurologica",)
+        constraints = (
+            models.CheckConstraint(
+                condition=(
+                    models.Q(grau_incapacidade_olhos__lte=2)
+                    & models.Q(grau_incapacidade_maos__lte=2)
+                    & models.Q(grau_incapacidade_pes__lte=2)
+                    & models.Q(grau_incapacidade_maior__lte=2)
+                ),
+                name="ans_grau_incapacidade_entre_0_e_2",
+            ),
+        )
+
+    def __str__(self) -> str:
+        data = self.data_hora_avaliacao_neurologica
+        momento = self.get_momento_avaliacao_display()
+        return f"ANS ({momento}) de {self.pessoa.nome_completo} em {data:%d/%m/%Y}"
+
+
+class InvestigacaoLaboratorial(models.Model):
+    """Exames solicitados e seus resultados (baciloscopia, biópsia, sangue).
+
+    `dados_laudo` guarda em JSONB as taxas e detalhes que variam de exame para
+    exame — o índice baciloscópico da baciloscopia não tem o mesmo formato do
+    laudo de uma biópsia.
+    """
+
+    class TipoExame(models.TextChoices):
+        BACILOSCOPIA = "BACILOSCOPIA", "Baciloscopia"
+        BIOPSIA = "BIOPSIA", "Biópsia"
+        EXAME_SANGUE = "EXAME_SANGUE", "Exame de sangue"
+        OUTRO = "OUTRO", "Outro"
+
+    class Status(models.TextChoices):
+        SOLICITADO = "SOLICITADO", "Solicitado"
+        CONCLUIDO = "CONCLUIDO", "Concluído"
+        CANCELADO = "CANCELADO", "Cancelado"
+
+    class ResultadoConclusao(models.TextChoices):
+        POSITIVO = "POSITIVO", "Positivo"
+        NEGATIVO = "NEGATIVO", "Negativo"
+        INCONCLUSIVO = "INCONCLUSIVO", "Inconclusivo"
+
+    id_investigacao_laboratorial = models.UUIDField(
+        primary_key=True, default=uuid.uuid4, editable=False
+    )
+    tipo_exame = models.CharField("tipo de exame", max_length=50, choices=TipoExame.choices)
+    status = models.CharField(
+        "status do pedido", max_length=50, choices=Status.choices, default=Status.SOLICITADO
+    )
+    data_solicitacao = models.DateField("data da solicitação", default=timezone.localdate)
+    data_resultado = models.DateField("data do resultado", null=True, blank=True)
+    resultado_conclusao = models.CharField(
+        "conclusão", max_length=100, choices=ResultadoConclusao.choices, blank=True
+    )
+    dados_laudo = models.JSONField("dados do laudo", default=dict, blank=True)
+
+    pessoa = models.ForeignKey(
+        Pessoa,
+        on_delete=models.PROTECT,
+        related_name="investigacoes_laboratoriais",
+        db_column="id_pessoa",
+        verbose_name="paciente investigado",
+    )
+
+    class Meta:
+        db_table = "investigacao_laboratorial"
+        verbose_name = "Investigação Laboratorial"
+        verbose_name_plural = "Investigações Laboratoriais"
+        ordering = ("-data_solicitacao",)
+        indexes = (
+            # O dashboard da Tarefa 4.2 sinaliza em amarelo os exames pendentes.
+            models.Index(fields=("status",), name="investigacao_status_idx"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.get_tipo_exame_display()} de {self.pessoa.nome_completo}"

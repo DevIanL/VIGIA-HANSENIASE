@@ -17,7 +17,7 @@ Este documento guia a construção do software. A Inteligência Artificial deve 
   - **Requisito:** `Lesoes` deve ter ligação (FK) com `Avaliacao_Clinica`. As outras devem apontar para `Pessoa`[cite: 11, 13].
   - **Verificação:** Rodar migrações. Confirmar se a deleção em cascata (on_delete) foi configurada de forma segura para não apagar o paciente por engano.
 
-- [ ] **Tarefa 1.3: Estruturas Complexas (JSONB)**
+- [x] **Tarefa 1.3: Estruturas Complexas (JSONB)**
   - **Ação:** Criar o model `Avaliacao_Neurologica` e `Investigacao_Laboratorial`[cite: 11, 13].
   - **Requisito:** Utilizar o campo `JSONField` nativo do Django (que traduz para JSONB no PostgreSQL) para os atributos `mapa_rosto_olhos`, `mapa_palpacao_nervos`, `mapa_forca_motora`, `mapa_sensibilidade_monofilamentos` e `dados_laudo`[cite: 11, 12, 13].
   - **Verificação:** Linter deve validar uso do `models.JSONField`.
