@@ -1,0 +1,159 @@
+# CLAUDE.md — VigiaHanseníase
+
+Sistema de gestão e controle epidemiológico para um **ambulatório de especialidade centralizado em
+hanseníase**, que opera em "portas abertas" no período da manhã. Espelha internamente as fichas do
+SINAN (sem integração com sistemas do governo — ADR 03), previne abandono de tratamento e controla
+os contatos domiciliares.
+
+---
+
+## Regra de ouro
+
+1. **Leia `.context/` e `DECISOES.md` antes de escrever qualquer código.** Eles são a
+   especificação; este arquivo é apenas o guia operacional.
+2. **Uma tarefa do `TASK.md` por vez.** Implementar → rodar a verificação que a própria tarefa
+   define → reportar o resultado real (inclusive falhas) → **esperar a aprovação do usuário** antes
+   de iniciar a próxima (decisão D5).
+3. **Marcar `[x]` no `TASK.md`** ao concluir cada tarefa.
+4. **Não inventar regra clínica.** O que a spec não define está na seção "Pendências" no fim deste
+   arquivo — pergunte ao usuário em vez de adivinhar.
+
+---
+
+## Comandos
+
+Exemplos em Git Bash. No PowerShell troque por `.\.venv\Scripts\python.exe`.
+
+```bash
+# Infra — Postgres e Redis (decisão D3: só o banco e a fila em container)
+docker compose up -d db redis
+docker compose down                       # preserva os dados no volume postgres_data
+
+# Backend
+cd backend
+./.venv/Scripts/python.exe manage.py runserver
+./.venv/Scripts/python.exe manage.py makemigrations
+./.venv/Scripts/python.exe manage.py migrate
+./.venv/Scripts/python.exe manage.py createsuperuser
+
+# Qualidade — rodar a CADA tarefa de backend
+./.venv/Scripts/python.exe -m ruff check .
+./.venv/Scripts/python.exe -m mypy .
+./.venv/Scripts/python.exe -m pytest
+
+# Celery (Fase 3)
+./.venv/Scripts/celery.exe -A core worker -l info
+
+# Frontend
+cd frontend
+npm run dev
+npm run build                             # roda tsc -b: a tipagem estrita quebra o build
+npm run lint
+```
+
+**Portas:** backend `8000`, frontend `5173`, Postgres `5432`, Redis **`6380`** no host — a 6379 já
+está ocupada por outro container nesta máquina.
+
+---
+
+## Estrutura
+
+```
+VIGIA-HANSENIASE/
+├── .context/          Especificação: stack, minimundo clínico, dicionário de dados
+├── DECISOES.md        ADRs 01–06
+├── TASK.md            Roteiro de execução (14 tarefas em 4 fases)
+├── backend/
+│   ├── core/          Projeto Django: settings.py, urls.py, celery.py
+│   └── vigilancia/    App de domínio: models, serializers, views, tasks, tests
+└── frontend/src/      React 19 + TypeScript + Tailwind v3
+```
+
+---
+
+## Decisões de arquitetura
+
+| # | Tema | Decisão |
+|---|---|---|
+| D1 | Modelagem | 11 tabelas do dicionário **+ 4 entidades extras** (ADR 06) |
+| D2 | Chave primária | `UUIDField(primary_key=True, default=uuid.uuid4, editable=False)` em todas |
+| D3 | Ambiente dev | Postgres + Redis em Docker; Django e Vite rodando local |
+| D4 | Autenticação | `django.contrib.auth.User` + Groups por perfil; DRF `SessionAuthentication` |
+| D5 | Ritmo | Aprovação do usuário **por tarefa** do `TASK.md` |
+| D6 | Testes | `pytest-django` apenas nas 4 regras clínicas críticas |
+| D7 | App Django | `vigilancia` |
+
+**Perfis (Groups do Django):** Médico, Enfermagem, Farmácia, Serviço Social, Fisioterapia.
+
+---
+
+## Convenções de código
+
+### Backend
+
+- **Nome de classe em `PascalCase`** (`UnidadeSaude`, `ConfirmacaoDiagnostico`) — exigência do ruff
+  (N801) — com **`Meta.db_table` fixando o nome físico do dicionário** (`unidade_saude`,
+  `confirmacao_diagnostico`). O banco fica idêntico ao dicionário; o Python fica idiomático.
+- **Nomes de campo idênticos ao dicionário**, incluindo as PKs (`id_pessoa`, `id_unidade`, …).
+- **Domínios fechados são `models.TextChoices`**, nunca string livre: `status_geral`, `desfecho`,
+  `forma_clinica`, `classificacao_operacional`, `tipo_alta`, etc.
+- **`on_delete`:** `PROTECT` em toda FK que aponta para `Pessoa`, `UnidadeSaude` e
+  `ConfirmacaoDiagnostico` — nunca apagar paciente ou histórico de tratamento por efeito colateral.
+  `CASCADE` **só** em `Lesao → AvaliacaoClinica`, onde a lesão não existe fora da avaliação.
+- **Campos de texto opcionais usam `blank=True`** (string vazia), não `null=True`. `null=True` fica
+  para data, número e FK.
+- **Type hints em todo método** — `mypy` roda em modo `strict`.
+- `migrations/` e `.venv/` estão fora do ruff e do mypy.
+
+### Frontend
+
+- `tsconfig.app.json` tem **`erasableSyntaxOnly: true`**: `enum` do TypeScript **não compila**. Use
+  `as const` + union types para os domínios.
+- **Tailwind v3** — o ADR 05 trava nessa versão de propósito; não migrar para a v4.
+- Os tipos em `src/types/` espelham o contrato do DRF.
+
+### Configuração
+
+- `settings.py` lê tudo de variável de ambiente, com `backend/.env` carregado via `python-dotenv`.
+  Os padrões do código já são os valores de desenvolvimento local; o `docker-compose.yml` injeta os
+  valores de container.
+- **`TIME_ZONE = "America/Sao_Paulo"`** é crítico: a janela de 28 dias da PQT e os alertas de falta
+  são calculados em data local. Rodar em UTC deslocaria o vencimento das doses.
+
+---
+
+## Regras clínicas invioláveis
+
+Estas não podem ser simplificadas, adiadas nem "otimizadas" em nenhuma sessão.
+
+1. **Bloqueio da farmácia (o requisito mais crítico do sistema).** Mulher com menos de 55 anos em
+   uso de medicamento teratogênico (reação Tipo 2 / talidomida) **não recebe a dispensação** sem
+   que a enfermagem tenha validado no mês corrente: Beta hCG **negativo** *e* aplicação do
+   anticoncepcional injetável. Existe um desvio físico real no ambulatório em que o paciente sai do
+   médico direto para a farmácia, pulando a enfermagem — o software existe para fechar essa porta.
+2. **Ciclo de 28 dias.** Retorno obrigatório a cada 28 dias para a PQT (6 meses PB, 12 meses MB),
+   com dose supervisionada na clínica e o restante domiciliar. Atraso muda a cor do paciente no
+   dashboard.
+3. **Caso "Descartado" continua no banco.** Encerra a jornada clínica, mas o registro permanece
+   para estatística de produtividade — sem virar paciente ativo.
+4. **Contato com teste rápido reagente entra em monitoramento preventivo.** Só vira paciente ativo
+   se apresentar **sintoma clínico** — o teste reagente sozinho não converte.
+5. **Reação vs. recidiva.** Sintomas até 5 anos após a alta = Tratamento de Reação. Depois de
+   5 anos = Recidiva, que gera **nova notificação SINAN**.
+6. **GIF é calculado, nunca digitado.** O Grau de Incapacidade Física (0, 1 ou 2) sai
+   matematicamente da Avaliação Neurológica Simplificada, e `grau_incapacidade_maior` é o maior
+   valor entre olhos, mãos e pés.
+
+---
+
+## Pendências a confirmar com o usuário
+
+Anotadas para não serem inventadas. Perguntar quando a tarefa correspondente chegar.
+
+| Pendência | Onde importa |
+|---|---|
+| Algoritmo exato do GIF (vou implementar pelo padrão do Ministério da Saúde e submeter à validação) | Tarefa 4.4 |
+| Limiares de cor do dashboard: a partir de que dia fica amarelo e a partir de qual fica vermelho | Tarefas 3.1 e 4.2 |
+| Esquema terapêutico: PQT-U (esquema único atual) ou PQT clássico PB/MB, e a lista de tipos de cartela | Tarefas 1.4 e 4.6 |
+| Lista oficial de nervos e pontos de monofilamento do formulário da ANS | Tarefas 1.3 e 4.4 |
+| Validade da validação de planejamento familiar: mês-calendário ou 30 dias corridos | Tarefas 1.5 e 4.6 |

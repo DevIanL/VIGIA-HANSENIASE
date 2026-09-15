@@ -1,0 +1,38 @@
+[project]
+name = "vigia-hanseniase-backend"
+version = "0.1.0"
+description = "Backend do sistema de gestao e controle epidemiologico VigiaHanseniase"
+requires-python = ">=3.12"
+
+# --- Linter (.context/01-STACK-REGRAS.md) ---------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".venv", "**/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "C4", "DJ", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"core/settings.py" = ["E501"]
+
+# --- Tipagem estrita (.context/01-STACK-REGRAS.md) ------------------------
+[tool.mypy]
+python_version = "3.12"
+plugins = ["mypy_django_plugin.main"]
+strict = true
+warn_unreachable = true
+exclude = ['^\.venv/', 'migrations/']
+
+[[tool.mypy.overrides]]
+module = ["celery.*"]
+ignore_missing_imports = true
+
+[tool.django-stubs]
+django_settings_module = "core.settings"
+
+# --- Testes das regras clinicas criticas (D6) -----------------------------
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "core.settings"
+python_files = ["test_*.py"]
+testpaths = ["vigilancia/tests"]

@@ -1,0 +1,20 @@
+# --- Core (ADR 01) ---
+Django~=6.1.1
+djangorestframework~=3.18.1
+django-cors-headers
+psycopg2-binary
+python-dotenv
+
+# --- Motor de alertas assincrono (ADR 04) ---
+celery
+redis
+
+# --- Qualidade de codigo (.context/01-STACK-REGRAS.md) ---
+ruff
+mypy
+django-stubs[compatible-mypy]
+djangorestframework-stubs
+
+# --- Testes das regras clinicas criticas ---
+pytest
+pytest-django

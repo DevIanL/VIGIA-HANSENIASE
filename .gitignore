@@ -1,0 +1,20 @@
+# Python / Django
+.venv/
+__pycache__/
+*.py[cod]
+*.sqlite3
+backend/.env
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Node / Vite
+node_modules/
+dist/
+frontend/.env
+
+# Editores e SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
