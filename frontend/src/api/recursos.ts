@@ -14,6 +14,11 @@ import type {
   IPainelAlertas,
   IPessoa,
   ISessao,
+  ITriagem,
+  IUnidadeSaude,
+  PayloadPessoa,
+  PayloadTriagem,
+  UUID,
 } from "../types";
 
 /* ---------------------------------------------------------------- Sessão */
@@ -54,3 +59,33 @@ export const listarContatosComSintomas = (): Promise<IPaginado<IMonitoramentoCon
   api.buscar<IPaginado<IMonitoramentoContato>>(
     comParametros("/monitoramentos-contato/", { apresentou_sintomas: true }),
   );
+
+/* ----------------------------------------------------- Cadastro e triagem */
+
+export const listarUnidades = (): Promise<IPaginado<IUnidadeSaude>> =>
+  api.buscar<IPaginado<IUnidadeSaude>>(comParametros("/unidades-saude/", { ordering: "nome_unidade" }));
+
+export const obterPessoa = (id: UUID): Promise<IPessoa> =>
+  api.buscar<IPessoa>(`/pessoas/${id}/`);
+
+export const criarPessoa = (dados: PayloadPessoa): Promise<IPessoa> =>
+  api.criar<IPessoa>("/pessoas/", dados);
+
+export const atualizarPessoa = (id: UUID, dados: Partial<PayloadPessoa>): Promise<IPessoa> =>
+  api.atualizar<IPessoa>(`/pessoas/${id}/`, dados);
+
+export const listarTriagens = (
+  parametros?: Record<string, string | number | boolean | undefined>,
+): Promise<IPaginado<ITriagem>> =>
+  api.buscar<IPaginado<ITriagem>>(comParametros("/triagens/", parametros));
+
+export const obterTriagem = (id: UUID): Promise<ITriagem> =>
+  api.buscar<ITriagem>(`/triagens/${id}/`);
+
+export const criarTriagem = (dados: PayloadTriagem): Promise<ITriagem> =>
+  api.criar<ITriagem>("/triagens/", dados);
+
+export const atualizarTriagem = (
+  id: UUID,
+  dados: Partial<PayloadTriagem>,
+): Promise<ITriagem> => api.atualizar<ITriagem>(`/triagens/${id}/`, dados);

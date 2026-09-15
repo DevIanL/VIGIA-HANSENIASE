@@ -7,7 +7,10 @@ import { NavLink, Outlet } from "react-router-dom";
 import { sessao as apiSessao } from "../api/recursos";
 import type { ISessao } from "../types";
 
-const LINKS = [{ para: "/", rotulo: "Dashboard", fim: true }];
+const LINKS = [
+  { para: "/", rotulo: "Dashboard", fim: true },
+  { para: "/recepcao", rotulo: "Recepção", fim: false },
+];
 
 export function Layout({
   sessao,

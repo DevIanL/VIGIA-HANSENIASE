@@ -23,6 +23,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import permissions, status, viewsets
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
 from vigilancia.models import (
@@ -42,6 +43,7 @@ from vigilancia.models import (
     UnidadeSaude,
     ValidacaoPlanejamentoFamiliar,
 )
+from vigilancia.regras import aplicar_desfecho_triagem
 from vigilancia.serializers import (
     AcompanhamentoPosAltaSerializer,
     AtendimentoMultidisciplinarSerializer,
@@ -96,9 +98,21 @@ class AtendimentoTriagemViewSet(viewsets.ModelViewSet[AtendimentoTriagem]):
 
     queryset = AtendimentoTriagem.objects.select_related("pessoa")
     serializer_class = AtendimentoTriagemSerializer
-    filterset_fields = ("pessoa", "desfecho", "origem_encaminhamento")
+    filterset_fields = {
+        "pessoa": ["exact"],
+        "desfecho": ["exact"],
+        "origem_encaminhamento": ["exact"],
+        # A fila do dia e a consulta mais frequente da recepcao.
+        "data_hora_atendimento": ["date", "date__gte", "date__lte"],
+    }
     search_fields = ("pessoa__nome_completo",)
     ordering_fields = ("data_hora_atendimento",)
+
+    def perform_create(self, serializer: BaseSerializer[AtendimentoTriagem]) -> None:
+        aplicar_desfecho_triagem(serializer.save())
+
+    def perform_update(self, serializer: BaseSerializer[AtendimentoTriagem]) -> None:
+        aplicar_desfecho_triagem(serializer.save())
 
 
 class AvaliacaoClinicaViewSet(viewsets.ModelViewSet[AvaliacaoClinica]):

@@ -13,6 +13,9 @@ import { sessao as apiSessao } from "./api/recursos";
 import { Layout } from "./componentes/Layout";
 import { Dashboard } from "./paginas/Dashboard";
 import { Login } from "./paginas/Login";
+import { Recepcao } from "./paginas/Recepcao";
+import { TriagemEdicao } from "./paginas/TriagemEdicao";
+import { TriagemNova } from "./paginas/TriagemNova";
 import type { ISessao } from "./types";
 
 function Centralizado({ children }: { children: React.ReactNode }) {
@@ -63,6 +66,9 @@ export default function App() {
           element={<Layout sessao={sessao} aoSair={() => cliente.clear()} />}
         >
           <Route index element={<Dashboard />} />
+          <Route path="recepcao" element={<Recepcao />} />
+          <Route path="recepcao/nova" element={<TriagemNova />} />
+          <Route path="recepcao/:id" element={<TriagemEdicao />} />
           <Route
             path="*"
             element={<p className="text-slate-500">Tela ainda não construída.</p>}

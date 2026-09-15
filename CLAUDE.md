@@ -163,8 +163,11 @@ Estas não podem ser simplificadas, adiadas nem "otimizadas" em nenhuma sessão.
    `vigilancia/tasks.py` como `DIAS_ALERTA_AMARELO` e `DIAS_ALERTA_VERMELHO`, e
    `classificar_retorno` é a **única** fonte dessa decisão: o dashboard da Tarefa 4.2 chama a
    mesma função em vez de reimplementar a regra.
-3. **Caso "Descartado" continua no banco.** Encerra a jornada clínica, mas o registro permanece
-   para estatística de produtividade — sem virar paciente ativo.
+3. **Caso "Descartado" continua no banco.** Encerra a jornada clínica, mas o registro
+   permanece para estatística de produtividade — sem virar paciente ativo. A transição vive em
+   `vigilancia/regras.py::aplicar_desfecho_triagem` e **nunca retrocede** quem já avançou: um
+   paciente em PQT que recebe uma triagem descartada continua `EM_TRATAMENTO`. Rebaixá-lo o
+   tiraria do motor de alertas e o mandaria para o abandono silencioso.
 4. **Contato com teste rápido reagente entra em monitoramento preventivo.** Só vira paciente ativo
    se apresentar **sintoma clínico** — o teste reagente sozinho não converte.
 5. **Reação vs. recidiva.** Sintomas até 5 anos após a alta = Tratamento de Reação. Depois de

@@ -158,6 +158,10 @@ class Pessoa(models.Model):
         validators=(MinValueValidator(1), MaxValueValidator(3)),
     )
 
+    # O minimundo pede territorialização por UBS **e** por ACS, mas o dicionário
+    # só previa a unidade. Sem o agente, a busca ativa não tem a quem recorrer.
+    acs_referencia = models.CharField("ACS de referência", max_length=255, blank=True)
+
     # FK obrigatória (Tarefa 1.1). PROTECT: desativar uma unidade nunca pode
     # arrastar os prontuários dos pacientes vinculados a ela.
     unidade = models.ForeignKey(

@@ -73,6 +73,7 @@ class PessoaSerializer(serializers.ModelSerializer[Pessoa]):
             "status_geral",
             "gestante",
             "trimestre_gestacao",
+            "acs_referencia",
             "unidade",
             "unidade_nome",
         )

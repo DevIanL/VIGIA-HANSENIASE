@@ -67,7 +67,7 @@ Este documento guia a construção do software. A Inteligência Artificial deve 
   - **Ação:** Desenvolver a tela principal da equipe com indicadores visuais por cores (Amarelo para proximidade de exames/retornos; Vermelho para faltas e risco de abandono)[cite: 15].
   - **Verificação:** O dashboard deve listar os pacientes ordenados por criticidade de atendimento[cite: 15].
 
-- [ ] **Tarefa 4.3: Tela - Recepção, Acolhimento e Triagem (Porta Aberta)**
+- [x] **Tarefa 4.3: Tela - Recepção, Acolhimento e Triagem (Porta Aberta)**
   - **Ação:** Criar formulário CRUD de entrada (Cadastro Base SINAN e territorialização com vínculo à UBS/ACS)[cite: 9, 15].
   - **Verificação:** Registrar um caso "Descartado" e certificar-se de que ele continua gravado apenas para estatísticas de produtividade, sem virar paciente ativo[cite: 9, 15].
 

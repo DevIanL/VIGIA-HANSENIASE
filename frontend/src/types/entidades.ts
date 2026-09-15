@@ -98,6 +98,8 @@ export interface IPessoa {
   status_geral: StatusGeral;
   gestante: boolean;
   trimestre_gestacao: 1 | 2 | 3 | null;
+  /** Agente Comunitário de Saúde da microárea — a ponta da busca ativa. */
+  acs_referencia: string;
   unidade: UUID;
   readonly unidade_nome: string;
 }
@@ -372,3 +374,14 @@ export interface IPainelAlertas {
   resumo: IResumoAlertas;
   alertas: IAlertaPQT[];
 }
+
+/* ------------------------------------------------------------- Payloads */
+
+/**
+ * Corpos de escrita: a entidade sem o que o servidor calcula ou preenche.
+ *
+ * Deixar o `Omit` explícito aqui — em vez de repeti-lo em cada formulário — faz o
+ * compilador cobrar campo novo assim que ele aparece no serializer.
+ */
+export type PayloadPessoa = Omit<IPessoa, "id_pessoa" | "idade" | "unidade_nome">;
+export type PayloadTriagem = Omit<ITriagem, "id_triagem" | "pessoa_nome">;
