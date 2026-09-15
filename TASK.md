@@ -41,7 +41,7 @@ Este documento guia a construção do software. A Inteligência Artificial deve 
   - **Ação:** Criar `serializers.py` para as entidades da Fase 1, usando `ModelSerializer`[cite: 12].
   - **Verificação:** Testar tipagem para garantir que UUIDs e Datas estão sendo formatados corretamente.
 
-- [ ] **Tarefa 2.2: Views e Roteamento (URLs)**
+- [x] **Tarefa 2.2: Views e Roteamento (URLs)**
   - **Ação:** Implementar as `ModelViewSet` no arquivo `views.py` e registrá-las no `urls.py` do app[cite: 12].
   - **Verificação:** Acessar `http://localhost:8000/api/pessoas/` no navegador e visualizar a interface navegável do DRF.
 

@@ -1,0 +1,78 @@
+"""Roteamento da API do VigiaHanseníase.
+
+O `DefaultRouter` gera as rotas de lista e de detalhe de cada ViewSet e ainda publica
+um índice navegável na raiz de `/api/`, onde dá para ver a superfície inteira da API
+de uma vez só.
+
+Os nomes das rotas seguem o português do domínio, para casar com o vocabulário que a
+equipe do ambulatório usa no dia a dia.
+"""
+
+from __future__ import annotations
+
+from rest_framework.routers import DefaultRouter
+
+from vigilancia import views
+
+router = DefaultRouter()
+
+# Cadastro e territorialização
+router.register("unidades-saude", views.UnidadeSaudeViewSet, basename="unidade-saude")
+router.register("pessoas", views.PessoaViewSet, basename="pessoa")
+
+# Fase 1 do fluxo: acolhimento e triagem
+router.register("triagens", views.AtendimentoTriagemViewSet, basename="triagem")
+
+# Fase 2: avaliação clínica e diagnóstico
+router.register(
+    "avaliacoes-clinicas", views.AvaliacaoClinicaViewSet, basename="avaliacao-clinica"
+)
+router.register("lesoes", views.LesaoViewSet, basename="lesao")
+router.register(
+    "avaliacoes-neurologicas",
+    views.AvaliacaoNeurologicaViewSet,
+    basename="avaliacao-neurologica",
+)
+router.register(
+    "investigacoes-laboratoriais",
+    views.InvestigacaoLaboratorialViewSet,
+    basename="investigacao-laboratorial",
+)
+router.register(
+    "confirmacoes-diagnostico",
+    views.ConfirmacaoDiagnosticoViewSet,
+    basename="confirmacao-diagnostico",
+)
+
+# Fase 3: tratamento mensal
+router.register("registros-doses", views.RegistroDoseViewSet, basename="registro-dose")
+
+# Fase 4: rede de apoio e equipe multidisciplinar
+router.register("contatos", views.PossuiContatoViewSet, basename="contato")
+router.register(
+    "monitoramentos-contato",
+    views.MonitoramentoContatoViewSet,
+    basename="monitoramento-contato",
+)
+router.register(
+    "atendimentos-multidisciplinares",
+    views.AtendimentoMultidisciplinarViewSet,
+    basename="atendimento-multidisciplinar",
+)
+
+# Fase 5: reações, farmácia protegida e controle quinquenal
+router.register(
+    "validacoes-planejamento-familiar",
+    views.ValidacaoPlanejamentoFamiliarViewSet,
+    basename="validacao-planejamento-familiar",
+)
+router.register(
+    "reacoes-hansenicas", views.ReacaoHansenicaViewSet, basename="reacao-hansenica"
+)
+router.register(
+    "acompanhamentos-pos-alta",
+    views.AcompanhamentoPosAltaViewSet,
+    basename="acompanhamento-pos-alta",
+)
+
+urlpatterns = router.urls

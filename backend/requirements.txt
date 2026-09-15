@@ -2,6 +2,7 @@
 Django~=6.1.1
 djangorestframework~=3.18.1
 django-cors-headers
+django-filter
 psycopg2-binary
 python-dotenv
 
@@ -13,6 +14,7 @@ redis
 ruff
 mypy
 django-stubs[compatible-mypy]
+django-stubs-ext
 djangorestframework-stubs
 
 # --- Testes das regras clinicas criticas ---

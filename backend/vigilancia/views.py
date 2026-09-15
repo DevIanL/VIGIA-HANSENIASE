@@ -1,1 +1,267 @@
-"""Views da API do VigiaHanseniase (preenchidas na Fase 2 do TASK.md)."""
+"""Views da API do VigiaHanseníase.
+
+Um `ModelViewSet` por entidade, registrados no router em `vigilancia/urls.py`.
+
+Duas preocupações atravessam todas elas:
+
+1. **`select_related` obrigatório.** Os serializers expõem campos de conveniência
+   (`pessoa_nome`, `paciente_nome`, `unidade_nome`) que atravessam FK. Sem o join,
+   uma listagem de 25 itens dispararia 25 consultas extras.
+2. **Filtros declarados.** As telas da Fase 4 quase sempre pedem um recorte — as
+   lesões *desta* avaliação, as doses *deste* tratamento, os contatos *deste*
+   paciente. Sem filtro no servidor o frontend teria que baixar tudo e peneirar.
+
+O docstring de cada classe aparece como descrição na interface navegável do DRF.
+"""
+
+from __future__ import annotations
+
+from rest_framework import viewsets
+
+from vigilancia.models import (
+    AcompanhamentoPosAlta,
+    AtendimentoMultidisciplinar,
+    AtendimentoTriagem,
+    AvaliacaoClinica,
+    AvaliacaoNeurologica,
+    ConfirmacaoDiagnostico,
+    InvestigacaoLaboratorial,
+    Lesao,
+    MonitoramentoContato,
+    Pessoa,
+    PossuiContato,
+    ReacaoHansenica,
+    RegistroDose,
+    UnidadeSaude,
+    ValidacaoPlanejamentoFamiliar,
+)
+from vigilancia.serializers import (
+    AcompanhamentoPosAltaSerializer,
+    AtendimentoMultidisciplinarSerializer,
+    AtendimentoTriagemSerializer,
+    AvaliacaoClinicaSerializer,
+    AvaliacaoNeurologicaSerializer,
+    ConfirmacaoDiagnosticoSerializer,
+    InvestigacaoLaboratorialSerializer,
+    LesaoSerializer,
+    MonitoramentoContatoSerializer,
+    PessoaSerializer,
+    PossuiContatoSerializer,
+    ReacaoHansenicaSerializer,
+    RegistroDoseSerializer,
+    UnidadeSaudeSerializer,
+    ValidacaoPlanejamentoFamiliarSerializer,
+)
+
+
+class UnidadeSaudeViewSet(viewsets.ModelViewSet[UnidadeSaude]):
+    """Unidades de saúde de referência (ambulatório e UBS) da territorialização."""
+
+    queryset = UnidadeSaude.objects.all()
+    serializer_class = UnidadeSaudeSerializer
+    filterset_fields = ("bairro",)
+    search_fields = ("nome_unidade", "bairro")
+    ordering_fields = ("nome_unidade", "bairro")
+
+
+class PessoaViewSet(viewsets.ModelViewSet[Pessoa]):
+    """Cadastro central de pacientes e contatos (Master Patient Index).
+
+    Casos descartados continuam aqui, com `status_geral=DESCARTADO`: eles alimentam
+    a estatística de produtividade do serviço e não devem ser apagados.
+    """
+
+    queryset = Pessoa.objects.select_related("unidade")
+    serializer_class = PessoaSerializer
+    filterset_fields = ("status_geral", "sexo", "unidade", "gestante", "bairro")
+    search_fields = ("nome_completo", "cartao_sus", "nome_mae")
+    ordering_fields = ("nome_completo", "data_nascimento", "status_geral")
+
+
+class AtendimentoTriagemViewSet(viewsets.ModelViewSet[AtendimentoTriagem]):
+    """Triagem da recepção — a fila do turno da manhã."""
+
+    queryset = AtendimentoTriagem.objects.select_related("pessoa")
+    serializer_class = AtendimentoTriagemSerializer
+    filterset_fields = ("pessoa", "desfecho", "origem_encaminhamento")
+    search_fields = ("pessoa__nome_completo",)
+    ordering_fields = ("data_hora_atendimento",)
+
+
+class AvaliacaoClinicaViewSet(viewsets.ModelViewSet[AvaliacaoClinica]):
+    """Consultas médicas, com as lesões do body map aninhadas para leitura."""
+
+    queryset = AvaliacaoClinica.objects.select_related("pessoa").prefetch_related("lesoes")
+    serializer_class = AvaliacaoClinicaSerializer
+    filterset_fields = ("pessoa",)
+    search_fields = ("pessoa__nome_completo", "motivo_investigacao_clinica")
+    ordering_fields = ("data_hora_avaliacao_clinica",)
+
+
+class LesaoViewSet(viewsets.ModelViewSet[Lesao]):
+    """Marcações do body map. Filtre por `avaliacao_clinica` para carregar um mapa."""
+
+    queryset = Lesao.objects.select_related("avaliacao_clinica")
+    serializer_class = LesaoSerializer
+    filterset_fields = (
+        "avaliacao_clinica",
+        "tipo_lesao",
+        "cor_lesao",
+        "sensibilidade_termica",
+        "sensibilidade_dolorosa",
+        "sensibilidade_tatil",
+    )
+    ordering_fields = ("regiao_anatomica",)
+
+
+class AvaliacaoNeurologicaViewSet(viewsets.ModelViewSet[AvaliacaoNeurologica]):
+    """Avaliação Neurológica Simplificada (ANS) e os graus de incapacidade."""
+
+    queryset = AvaliacaoNeurologica.objects.select_related("pessoa")
+    serializer_class = AvaliacaoNeurologicaSerializer
+    filterset_fields = ("pessoa", "momento_avaliacao", "grau_incapacidade_maior")
+    search_fields = ("pessoa__nome_completo",)
+    ordering_fields = ("data_hora_avaliacao_neurologica", "grau_incapacidade_maior")
+
+
+class InvestigacaoLaboratorialViewSet(viewsets.ModelViewSet[InvestigacaoLaboratorial]):
+    """Exames solicitados e laudos. Filtre por `status=SOLICITADO` para os pendentes."""
+
+    queryset = InvestigacaoLaboratorial.objects.select_related("pessoa")
+    serializer_class = InvestigacaoLaboratorialSerializer
+    filterset_fields = ("pessoa", "tipo_exame", "status", "resultado_conclusao")
+    search_fields = ("pessoa__nome_completo",)
+    ordering_fields = ("data_solicitacao", "data_resultado")
+
+
+class ConfirmacaoDiagnosticoViewSet(viewsets.ModelViewSet[ConfirmacaoDiagnostico]):
+    """Fichas SINAN.
+
+    Para listar apenas tratamentos em curso use `?data_alta__isnull=true`: é o mesmo
+    recorte que o motor de alertas da Fase 3 aplica.
+    """
+
+    queryset = ConfirmacaoDiagnostico.objects.select_related("pessoa")
+    serializer_class = ConfirmacaoDiagnosticoSerializer
+    filterset_fields = {
+        "pessoa": ["exact"],
+        "classificacao_operacional": ["exact"],
+        "forma_clinica": ["exact"],
+        "classificacao_epidemiologica": ["exact"],
+        "tipo_alta": ["exact"],
+        "data_alta": ["exact", "isnull"],
+    }
+    search_fields = ("pessoa__nome_completo", "numero_sinan")
+    ordering_fields = ("data_notificacao", "data_alta")
+
+
+class RegistroDoseViewSet(viewsets.ModelViewSet[RegistroDose]):
+    """Visitas mensais da PQT — o relógio de 28 dias."""
+
+    queryset = RegistroDose.objects.select_related("confirmacao__pessoa")
+    serializer_class = RegistroDoseSerializer
+    filterset_fields = (
+        "confirmacao",
+        "numero_dose",
+        "presenca_reacao_adversa",
+        "dose_supervisionada_tomada",
+    )
+    search_fields = ("confirmacao__pessoa__nome_completo",)
+    ordering_fields = ("data_visita", "numero_dose")
+
+
+class MonitoramentoContatoViewSet(viewsets.ModelViewSet[MonitoramentoContato]):
+    """Acompanhamento preventivo dos contatos.
+
+    `?apresentou_sintomas=true` lista quem precisa voltar para a triagem.
+    """
+
+    queryset = MonitoramentoContato.objects.select_related("pessoa")
+    serializer_class = MonitoramentoContatoSerializer
+    filterset_fields = ("pessoa", "mes_acompanhamento", "apresentou_sintomas")
+    search_fields = ("pessoa__nome_completo",)
+    ordering_fields = ("data_avaliacao", "mes_acompanhamento")
+
+
+class PossuiContatoViewSet(viewsets.ModelViewSet[PossuiContato]):
+    """Árvore de contatos. `?paciente_indice=<uuid>` devolve a casa de um paciente."""
+
+    queryset = PossuiContato.objects.select_related("paciente_indice", "contato")
+    serializer_class = PossuiContatoSerializer
+    filterset_fields = (
+        "paciente_indice",
+        "contato",
+        "tipo_contato",
+        "grau_parentesco",
+        "resultado_teste_rapido",
+        "desfecho_conduta",
+    )
+    search_fields = ("contato__nome_completo", "paciente_indice__nome_completo")
+
+
+class ValidacaoPlanejamentoFamiliarViewSet(
+    viewsets.ModelViewSet[ValidacaoPlanejamentoFamiliar]
+):
+    """Validação mensal da enfermagem que libera a farmácia.
+
+    A tela da farmácia consulta por `?pessoa=<uuid>&mes_referencia=<AAAA-MM-01>` e lê
+    `libera_dispensacao` na resposta. A decisão de travar ou liberar é do backend.
+    """
+
+    queryset = ValidacaoPlanejamentoFamiliar.objects.select_related(
+        "pessoa", "profissional_responsavel"
+    )
+    serializer_class = ValidacaoPlanejamentoFamiliarSerializer
+    filterset_fields = ("pessoa", "mes_referencia", "resultado_beta_hcg")
+    search_fields = ("pessoa__nome_completo",)
+    ordering_fields = ("mes_referencia",)
+
+
+class ReacaoHansenicaViewSet(viewsets.ModelViewSet[ReacaoHansenica]):
+    """Reações Tipo 1 e 2 tratadas em paralelo à PQT.
+
+    `?medicacao=TALIDOMIDA&data_fim__isnull=true` identifica quem está em uso de
+    teratogênico — a condição que aciona o bloqueio da farmácia.
+    """
+
+    queryset = ReacaoHansenica.objects.select_related("pessoa", "confirmacao")
+    serializer_class = ReacaoHansenicaSerializer
+    filterset_fields = {
+        "pessoa": ["exact"],
+        "confirmacao": ["exact"],
+        "tipo_reacao": ["exact"],
+        "classificacao": ["exact"],
+        "medicacao": ["exact"],
+        "data_fim": ["exact", "isnull"],
+    }
+    search_fields = ("pessoa__nome_completo",)
+    ordering_fields = ("data_inicio", "data_fim")
+
+
+class AcompanhamentoPosAltaViewSet(viewsets.ModelViewSet[AcompanhamentoPosAlta]):
+    """Controle quinquenal pós-cura. `?suspeita_falencia=true` lista os casos de risco."""
+
+    queryset = AcompanhamentoPosAlta.objects.select_related("confirmacao__pessoa")
+    serializer_class = AcompanhamentoPosAltaSerializer
+    filterset_fields = (
+        "confirmacao",
+        "ano_acompanhamento",
+        "resultado_baciloscopia",
+        "suspeita_falencia",
+    )
+    search_fields = ("confirmacao__pessoa__nome_completo",)
+    ordering_fields = ("data_avaliacao", "ano_acompanhamento")
+
+
+class AtendimentoMultidisciplinarViewSet(
+    viewsets.ModelViewSet[AtendimentoMultidisciplinar]
+):
+    """Abas de Serviço Social, Fisioterapia e Psicologia no prontuário unificado."""
+
+    queryset = AtendimentoMultidisciplinar.objects.select_related(
+        "pessoa", "profissional_responsavel"
+    )
+    serializer_class = AtendimentoMultidisciplinarSerializer
+    filterset_fields = ("pessoa", "especialidade")
+    search_fields = ("pessoa__nome_completo",)
+    ordering_fields = ("data_atendimento",)

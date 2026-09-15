@@ -10,7 +10,13 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import django_stubs_ext
 from dotenv import load_dotenv
+
+# Genericos do Django (ModelAdmin[Model], QuerySet[Model]) nao sao subscritiveis em
+# runtime; este patch oficial do django-stubs os habilita. Sem ele, o mypy strict
+# exigiria a parametrizacao que o Python recusaria ao importar.
+django_stubs_ext.monkeypatch()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -54,6 +60,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # Terceiros
     "rest_framework",
+    "django_filters",
     "corsheaders",
     # Aplicacao de dominio
     "vigilancia",
@@ -124,6 +131,11 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
+    ],
+    "DEFAULT_FILTER_BACKENDS": [
+        "django_filters.rest_framework.DjangoFilterBackend",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
     ],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 25,
