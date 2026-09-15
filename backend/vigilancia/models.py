@@ -13,6 +13,7 @@ import uuid
 
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
+from django.utils import timezone
 
 
 class UnidadeSaude(models.Model):
@@ -183,3 +184,146 @@ class Pessoa(models.Model):
 
     def __str__(self) -> str:
         return self.nome_completo
+
+
+class AtendimentoTriagem(models.Model):
+    """Registro da recepção — a logística da chegada, antes do atendimento médico.
+
+    É a "porta aberta" da Fase 1 do minimundo. O desfecho `DESCARTADO` encerra a
+    jornada clínica mas **não apaga nada**: o registro continua no banco alimentando
+    as estatísticas de produtividade do serviço.
+    """
+
+    class OrigemEncaminhamento(models.TextChoices):
+        DEMANDA_ESPONTANEA = "DEMANDA_ESPONTANEA", "Demanda espontânea"
+        UBS = "UBS", "Encaminhado pela UBS"
+        BUSCA_ATIVA = "BUSCA_ATIVA", "Busca ativa / ACS"
+        CONTATO_INTRADOMICILIAR = "CONTATO_INTRADOMICILIAR", "Contato intradomiciliar"
+        OUTRO_SERVICO = "OUTRO_SERVICO", "Outro serviço de saúde"
+
+    class Desfecho(models.TextChoices):
+        ENCAMINHADO_CONSULTA = "ENCAMINHADO_CONSULTA", "Encaminhado para consulta"
+        DESCARTADO = "DESCARTADO", "Descartado"
+
+    id_triagem = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    data_hora_atendimento = models.DateTimeField("data e hora da chegada", default=timezone.now)
+    origem_encaminhamento = models.CharField(
+        "origem do encaminhamento",
+        max_length=100,
+        choices=OrigemEncaminhamento.choices,
+        default=OrigemEncaminhamento.DEMANDA_ESPONTANEA,
+    )
+    desfecho = models.CharField(
+        "desfecho da triagem",
+        max_length=100,
+        choices=Desfecho.choices,
+        default=Desfecho.ENCAMINHADO_CONSULTA,
+    )
+    observacoes_iniciais = models.TextField("observações iniciais", blank=True)
+
+    # PROTECT: a triagem é registro de produtividade do serviço e não pode ser
+    # levada embora junto com o cadastro da pessoa.
+    pessoa = models.ForeignKey(
+        Pessoa,
+        on_delete=models.PROTECT,
+        related_name="triagens",
+        db_column="id_pessoa",
+        verbose_name="pessoa atendida",
+    )
+
+    class Meta:
+        db_table = "atendimento_triagem"
+        verbose_name = "Atendimento de Triagem"
+        verbose_name_plural = "Atendimentos de Triagem"
+        ordering = ("-data_hora_atendimento",)
+        indexes = (
+            # O ambulatório trabalha por turno da manhã: a fila do dia é a consulta
+            # mais frequente da recepção (Tarefas 4.2 e 4.3).
+            models.Index(fields=("-data_hora_atendimento",), name="triagem_data_hora_idx"),
+        )
+
+    def __str__(self) -> str:
+        return f"Triagem de {self.pessoa.nome_completo} em {self.data_hora_atendimento:%d/%m/%Y}"
+
+
+class AvaliacaoClinica(models.Model):
+    """Consulta médica: anamnese e levantamento da suspeita clínica (SOAP)."""
+
+    id_avaliacao_clinica = models.UUIDField(
+        primary_key=True, default=uuid.uuid4, editable=False
+    )
+    data_hora_avaliacao_clinica = models.DateTimeField(
+        "data e hora da consulta", default=timezone.now
+    )
+    motivo_investigacao_clinica = models.CharField(
+        "motivo da investigação", max_length=100, blank=True
+    )
+    # Tempo relatado pelo paciente: com frequência ele não sabe precisar.
+    tempo_doenca_meses = models.PositiveIntegerField(
+        "tempo de doença (meses)", null=True, blank=True
+    )
+    historia_resumida = models.TextField("história resumida", blank=True)
+    foco_suspeito = models.TextField("foco suspeito", blank=True)
+
+    pessoa = models.ForeignKey(
+        Pessoa,
+        on_delete=models.PROTECT,
+        related_name="avaliacoes_clinicas",
+        db_column="id_pessoa",
+        verbose_name="paciente avaliado",
+    )
+
+    class Meta:
+        db_table = "avaliacao_clinica"
+        verbose_name = "Avaliação Clínica"
+        verbose_name_plural = "Avaliações Clínicas"
+        ordering = ("-data_hora_avaliacao_clinica",)
+
+    def __str__(self) -> str:
+        data = self.data_hora_avaliacao_clinica
+        return f"Avaliação de {self.pessoa.nome_completo} em {data:%d/%m/%Y}"
+
+
+class Lesao(models.Model):
+    """Mapeamento gráfico das manchas — o "bonequinho" dermatológico.
+
+    Subordinada à avaliação clínica: uma lesão é o achado de uma consulta
+    específica, e não faz sentido isolada dela.
+    """
+
+    class TipoLesao(models.TextChoices):
+        MACULA = "MACULA", "Mácula"
+        PAPULA = "PAPULA", "Pápula"
+        PLACA = "PLACA", "Placa"
+        NODULO = "NODULO", "Nódulo"
+        INFILTRACAO = "INFILTRACAO", "Infiltração"
+        TUBERCULO = "TUBERCULO", "Tubérculo"
+        OUTRO = "OUTRO", "Outro"
+
+    id_lesao = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # Float e não inteiro para permitir coordenada normalizada (0.0 a 1.0), que
+    # sobrevive ao redimensionamento do canvas do body map na Tarefa 4.4.
+    coordenada_x = models.FloatField("coordenada X no canvas")
+    coordenada_y = models.FloatField("coordenada Y no canvas")
+    regiao_anatomica = models.CharField("região anatômica", max_length=100)
+    tipo_lesao = models.CharField("tipo de lesão", max_length=50, choices=TipoLesao.choices)
+    descricao_especifica = models.TextField("descrição específica", blank=True)
+
+    # CASCADE é correto e seguro aqui: a lesão pertence à avaliação e não alcança
+    # a Pessoa, que permanece protegida pelo PROTECT de AvaliacaoClinica.
+    avaliacao_clinica = models.ForeignKey(
+        AvaliacaoClinica,
+        on_delete=models.CASCADE,
+        related_name="lesoes",
+        db_column="id_avaliacao_clinica",
+        verbose_name="avaliação clínica de origem",
+    )
+
+    class Meta:
+        db_table = "lesoes"
+        verbose_name = "Lesão"
+        verbose_name_plural = "Lesões"
+        ordering = ("regiao_anatomica",)
+
+    def __str__(self) -> str:
+        return f"{self.get_tipo_lesao_display()} em {self.regiao_anatomica}"

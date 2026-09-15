@@ -12,7 +12,7 @@ Este documento guia a construção do software. A Inteligência Artificial deve 
   - **Requisito:** A chave primária deve ser UUID ou BIGSERIAL. `Pessoa` deve ter uma Foreign Key (FK) obrigatória para `Unidade_Saude`[cite: 11, 13].
   - **Verificação:** Executar `ruff check .` e `mypy .`. O comando `python manage.py makemigrations` não deve apontar erros.
 
-- [ ] **Tarefa 1.2: Triagem e Avaliação Clínica**
+- [x] **Tarefa 1.2: Triagem e Avaliação Clínica**
   - **Ação:** Criar os models `Atendimento_Triagem`, `Avaliacao_Clinica` e `Lesoes`[cite: 11, 13].
   - **Requisito:** `Lesoes` deve ter ligação (FK) com `Avaliacao_Clinica`. As outras devem apontar para `Pessoa`[cite: 11, 13].
   - **Verificação:** Rodar migrações. Confirmar se a deleção em cascata (on_delete) foi configurada de forma segura para não apagar o paciente por engano.
