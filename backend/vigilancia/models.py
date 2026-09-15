@@ -10,7 +10,9 @@ As entidades são adicionadas tarefa a tarefa, conforme o `TASK.md`.
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
+from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
@@ -331,6 +333,45 @@ class Lesao(models.Model):
         verbose_name="avaliação clínica de origem",
     )
 
+    # --- Caracteristicas coletadas no body map (decisao D8) ---
+    # O minimundo enumera estes dados, mas o dicionario so previa texto livre em
+    # descricao_especifica. Em coluna propria eles viram estatistica epidemiologica.
+
+    class Cor(models.TextChoices):
+        HIPOCROMICA = "HIPOCROMICA", "Hipocrômica"
+        ERITEMATOSA = "ERITEMATOSA", "Eritematosa"
+        ACASTANHADA = "ACASTANHADA", "Acastanhada"
+        ERITEMATO_ACASTANHADA = "ERITEMATO_ACASTANHADA", "Eritemato-acastanhada"
+        NORMOCROMICA = "NORMOCROMICA", "Normocrômica"
+
+    class Sensibilidade(models.TextChoices):
+        PRESERVADA = "PRESERVADA", "Preservada"
+        DIMINUIDA = "DIMINUIDA", "Diminuída"
+        AUSENTE = "AUSENTE", "Ausente"
+        NAO_TESTADA = "NAO_TESTADA", "Não testada"
+
+    cor_lesao = models.CharField("cor da lesão", max_length=30, choices=Cor.choices, blank=True)
+    prurido = models.BooleanField("prurido", default=False)
+    perda_pelos = models.BooleanField("perda de pelos", default=False)
+    sensibilidade_termica = models.CharField(
+        "sensibilidade térmica",
+        max_length=20,
+        choices=Sensibilidade.choices,
+        default=Sensibilidade.NAO_TESTADA,
+    )
+    sensibilidade_dolorosa = models.CharField(
+        "sensibilidade dolorosa",
+        max_length=20,
+        choices=Sensibilidade.choices,
+        default=Sensibilidade.NAO_TESTADA,
+    )
+    sensibilidade_tatil = models.CharField(
+        "sensibilidade tátil",
+        max_length=20,
+        choices=Sensibilidade.choices,
+        default=Sensibilidade.NAO_TESTADA,
+    )
+
     class Meta:
         db_table = "lesoes"
         verbose_name = "Lesão"
@@ -554,15 +595,49 @@ class ConfirmacaoDiagnostico(models.Model):
         verbose_name="paciente notificado",
     )
 
+    # --- Encerramento do tratamento (ADR 06) ---
+    # Sem data de alta nao ha como iniciar o relogio do controle quinquenal nem
+    # como o motor de alertas separar tratamento ativo de encerrado.
+
+    class TipoAlta(models.TextChoices):
+        CURA = "CURA", "Cura"
+        ABANDONO = "ABANDONO", "Abandono"
+        OBITO = "OBITO", "Óbito"
+        TRANSFERENCIA = "TRANSFERENCIA", "Transferência"
+        ERRO_DIAGNOSTICO = "ERRO_DIAGNOSTICO", "Erro de diagnóstico"
+
+    data_alta = models.DateField("data da alta", null=True, blank=True)
+    tipo_alta = models.CharField(
+        "tipo de alta", max_length=30, choices=TipoAlta.choices, blank=True
+    )
+
     class Meta:
         db_table = "confirmacao_diagnostico"
         verbose_name = "Confirmação de Diagnóstico"
         verbose_name_plural = "Confirmações de Diagnóstico"
         ordering = ("-data_notificacao",)
+        constraints = (
+            models.CheckConstraint(
+                condition=(
+                    models.Q(data_alta__isnull=True, tipo_alta="")
+                    | (models.Q(data_alta__isnull=False) & ~models.Q(tipo_alta=""))
+                ),
+                name="confirmacao_alta_coerente",
+            ),
+        )
+        indexes = (
+            # A Fase 3 varre tratamentos ativos: data_alta nula.
+            models.Index(fields=("data_alta",), name="confirmacao_data_alta_idx"),
+        )
 
     def __str__(self) -> str:
         sinan = self.numero_sinan or "sem SINAN"
         return f"{self.pessoa.nome_completo} - {self.classificacao_operacional} ({sinan})"
+
+    @property
+    def esta_ativo(self) -> bool:
+        """Um tratamento sem data de alta continua em curso."""
+        return self.data_alta is None
 
 
 class RegistroDose(models.Model):
@@ -592,6 +667,16 @@ class RegistroDose(models.Model):
         related_name="doses",
         db_column="id_confirmacao",
         verbose_name="tratamento",
+    )
+
+    # --- Divisao supervisionada x domiciliar (ADR 06) ---
+    # O minimundo separa a dose tomada na clinica sob observacao do restante da
+    # cartela levado para casa; o dicionario nao tinha onde registrar a diferenca.
+    dose_supervisionada_tomada = models.BooleanField(
+        "dose supervisionada tomada na unidade", default=False
+    )
+    doses_domiciliares_entregues = models.PositiveSmallIntegerField(
+        "doses domiciliares entregues", default=0
     )
 
     class Meta:
@@ -755,3 +840,281 @@ class PossuiContato(models.Model):
         parentesco = self.get_grau_parentesco_display().lower()
         indice = self.paciente_indice.nome_completo
         return f"{self.contato.nome_completo} e {parentesco} de {indice}"
+
+
+class ValidacaoPlanejamentoFamiliar(models.Model):
+    """Validação mensal da enfermagem que libera a dispensação da farmácia (ADR 06).
+
+    Esta é a entidade que sustenta o requisito mais crítico do sistema. Existe um
+    desvio físico no ambulatório em que a paciente sai do médico direto para a
+    farmácia, pulando a enfermagem. Sem um registro consultável de que o Beta hCG
+    do mês deu negativo e de que o anticoncepcional foi aplicado, a tela da
+    farmácia não tem como travar a entrega de medicamento teratogênico — e o
+    desvio continua acontecendo dentro do software.
+
+    O dicionário de dados não previa onde guardar isso; ver ADR 06 em DECISOES.md.
+    """
+
+    class ResultadoBetaHcg(models.TextChoices):
+        NEGATIVO = "NEGATIVO", "Negativo"
+        POSITIVO = "POSITIVO", "Positivo"
+        NAO_REALIZADO = "NAO_REALIZADO", "Não realizado"
+
+    id_validacao = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+
+    # Sempre normalizado para o dia 1 (ver save): a validação vale por mês de
+    # competência. As datas do exame e da aplicação ficam guardadas à parte, para
+    # o caso de a equipe preferir depois uma regra de 30 dias corridos.
+    mes_referencia = models.DateField("mês de referência")
+
+    data_beta_hcg = models.DateField("data do Beta hCG", null=True, blank=True)
+    resultado_beta_hcg = models.CharField(
+        "resultado do Beta hCG", max_length=20, choices=ResultadoBetaHcg.choices, blank=True
+    )
+    data_anticoncepcional = models.DateField(
+        "data da aplicação do anticoncepcional", null=True, blank=True
+    )
+    metodo_anticoncepcional = models.CharField(
+        "método anticoncepcional", max_length=100, blank=True
+    )
+    observacoes = models.TextField("observações", blank=True)
+
+    pessoa = models.ForeignKey(
+        Pessoa,
+        on_delete=models.PROTECT,
+        related_name="validacoes_planejamento_familiar",
+        db_column="id_pessoa",
+        verbose_name="paciente",
+    )
+    profissional_responsavel = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="validacoes_planejamento_familiar",
+        null=True,
+        blank=True,
+        verbose_name="profissional de enfermagem responsável",
+    )
+
+    class Meta:
+        db_table = "validacao_planejamento_familiar"
+        verbose_name = "Validação de Planejamento Familiar"
+        verbose_name_plural = "Validações de Planejamento Familiar"
+        ordering = ("-mes_referencia",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("pessoa", "mes_referencia"),
+                name="validacao_planejamento_unica_por_mes",
+            ),
+        )
+
+    def __str__(self) -> str:
+        situacao = "libera" if self.libera_dispensacao else "bloqueia"
+        return f"{self.pessoa.nome_completo} - {self.mes_referencia:%m/%Y} ({situacao})"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Normaliza o mês de referência para o dia 1 antes de gravar."""
+        self.mes_referencia = self.mes_referencia.replace(day=1)
+        super().save(*args, **kwargs)
+
+    @property
+    def libera_dispensacao(self) -> bool:
+        """Indica se esta validação autoriza a farmácia a entregar no mês.
+
+        Exige as duas condições da regra: Beta hCG **negativo** e anticoncepcional
+        efetivamente aplicado. Faltando qualquer uma, a farmácia permanece travada.
+        """
+        return (
+            self.resultado_beta_hcg == self.ResultadoBetaHcg.NEGATIVO
+            and self.data_anticoncepcional is not None
+        )
+
+
+class ReacaoHansenica(models.Model):
+    """Reação hansênica: inflamação tratada em paralelo à PQT (ADR 06).
+
+    Distingue Tratamento de Reação (sintomas em até 5 anos após a alta) de Recidiva
+    (após 5 anos, o que exige notificação SINAN nova).
+
+    É também a origem do bloqueio da farmácia: a reação Tipo 2 costuma ser tratada
+    com talidomida, teratogênica.
+    """
+
+    class TipoReacao(models.TextChoices):
+        TIPO_1 = "TIPO_1", "Tipo 1 (reação reversa)"
+        TIPO_2 = "TIPO_2", "Tipo 2 (eritema nodoso hansênico)"
+
+    class Classificacao(models.TextChoices):
+        TRATAMENTO_REACAO = "TRATAMENTO_REACAO", "Tratamento de reação (até 5 anos)"
+        RECIDIVA = "RECIDIVA", "Recidiva (após 5 anos, novo SINAN)"
+
+    class Medicacao(models.TextChoices):
+        PREDNISONA = "PREDNISONA", "Prednisona"
+        TALIDOMIDA = "TALIDOMIDA", "Talidomida"
+        CLOFAZIMINA = "CLOFAZIMINA", "Clofazimina"
+        OUTRA = "OUTRA", "Outra"
+
+    #: Medicações teratogênicas que travam a dispensação para mulher em idade fértil.
+    MEDICACOES_TERATOGENICAS = frozenset({Medicacao.TALIDOMIDA})
+
+    id_reacao = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tipo_reacao = models.CharField("tipo de reação", max_length=20, choices=TipoReacao.choices)
+    classificacao = models.CharField(
+        "classificação",
+        max_length=30,
+        choices=Classificacao.choices,
+        default=Classificacao.TRATAMENTO_REACAO,
+    )
+    data_inicio = models.DateField("início da reação", default=timezone.localdate)
+    data_fim = models.DateField("fim da reação", null=True, blank=True)
+    medicacao = models.CharField(
+        "medicação utilizada", max_length=20, choices=Medicacao.choices, blank=True
+    )
+    conduta = models.TextField("conduta", blank=True)
+
+    pessoa = models.ForeignKey(
+        Pessoa,
+        on_delete=models.PROTECT,
+        related_name="reacoes_hansenicas",
+        db_column="id_pessoa",
+        verbose_name="paciente",
+    )
+    confirmacao = models.ForeignKey(
+        "ConfirmacaoDiagnostico",
+        on_delete=models.PROTECT,
+        related_name="reacoes",
+        db_column="id_confirmacao",
+        null=True,
+        blank=True,
+        verbose_name="tratamento de origem",
+    )
+
+    class Meta:
+        db_table = "reacao_hansenica"
+        verbose_name = "Reação Hansênica"
+        verbose_name_plural = "Reações Hansênicas"
+        ordering = ("-data_inicio",)
+        indexes = (
+            models.Index(fields=("medicacao", "data_fim"), name="reacao_medicacao_ativa_idx"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.get_tipo_reacao_display()} - {self.pessoa.nome_completo}"
+
+    @property
+    def esta_ativa(self) -> bool:
+        """Uma reação sem data de fim segue em tratamento."""
+        return self.data_fim is None
+
+    @property
+    def usa_medicamento_teratogenico(self) -> bool:
+        """Indica se a medicação em uso exige o bloqueio de planejamento familiar."""
+        return self.medicacao in self.MEDICACOES_TERATOGENICAS
+
+
+class AcompanhamentoPosAlta(models.Model):
+    """Controle quinquenal: acompanhamento anual por 5 anos após a cura (ADR 06).
+
+    Existe para detectar falência terapêutica em pacientes que tiveram baciloscopia
+    positiva. O relógio começa na `data_alta` da confirmação de diagnóstico.
+    """
+
+    class ResultadoBaciloscopia(models.TextChoices):
+        POSITIVA = "POSITIVA", "Positiva"
+        NEGATIVA = "NEGATIVA", "Negativa"
+        NAO_REALIZADA = "NAO_REALIZADA", "Não realizada"
+
+    id_acompanhamento = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    ano_acompanhamento = models.PositiveSmallIntegerField(
+        "ano de acompanhamento", validators=(MinValueValidator(1), MaxValueValidator(5))
+    )
+    data_avaliacao = models.DateField("data da avaliação", default=timezone.localdate)
+    resultado_baciloscopia = models.CharField(
+        "resultado da baciloscopia",
+        max_length=20,
+        choices=ResultadoBaciloscopia.choices,
+        blank=True,
+    )
+    suspeita_falencia = models.BooleanField("suspeita de falência terapêutica", default=False)
+    conduta = models.TextField("conduta", blank=True)
+
+    confirmacao = models.ForeignKey(
+        "ConfirmacaoDiagnostico",
+        on_delete=models.PROTECT,
+        related_name="acompanhamentos_pos_alta",
+        db_column="id_confirmacao",
+        verbose_name="tratamento encerrado",
+    )
+
+    class Meta:
+        db_table = "acompanhamento_pos_alta"
+        verbose_name = "Acompanhamento Pós-Alta"
+        verbose_name_plural = "Acompanhamentos Pós-Alta"
+        ordering = ("confirmacao", "ano_acompanhamento")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("confirmacao", "ano_acompanhamento"),
+                name="pos_alta_unico_por_ano",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(ano_acompanhamento__gte=1)
+                & models.Q(ano_acompanhamento__lte=5),
+                name="pos_alta_ano_entre_1_e_5",
+            ),
+        )
+        indexes = (
+            models.Index(fields=("suspeita_falencia",), name="pos_alta_falencia_idx"),
+        )
+
+    def __str__(self) -> str:
+        return f"Ano {self.ano_acompanhamento} pós-alta de {self.confirmacao.pessoa.nome_completo}"
+
+
+class AtendimentoMultidisciplinar(models.Model):
+    """Abas de Serviço Social, Fisioterapia e Psicologia (ADR 06).
+
+    Um único prontuário unificado: cada especialidade grava seu atendimento na mesma
+    `Pessoa`, em vez de manter fichas paralelas. Os campos variam muito de uma
+    especialidade para outra (renda per capita e NIS no Serviço Social, amplitude
+    articular na Fisioterapia), então o conteúdo específico fica em JSONB.
+    """
+
+    class Especialidade(models.TextChoices):
+        SERVICO_SOCIAL = "SERVICO_SOCIAL", "Serviço Social"
+        FISIOTERAPIA = "FISIOTERAPIA", "Fisioterapia"
+        PSICOLOGIA = "PSICOLOGIA", "Psicologia"
+
+    id_atendimento = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    especialidade = models.CharField(
+        "especialidade", max_length=30, choices=Especialidade.choices
+    )
+    data_atendimento = models.DateField("data do atendimento", default=timezone.localdate)
+    dados_atendimento = models.JSONField("dados do atendimento", default=dict, blank=True)
+    evolucao = models.TextField("evolução", blank=True)
+
+    pessoa = models.ForeignKey(
+        Pessoa,
+        on_delete=models.PROTECT,
+        related_name="atendimentos_multidisciplinares",
+        db_column="id_pessoa",
+        verbose_name="paciente",
+    )
+    profissional_responsavel = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="atendimentos_multidisciplinares",
+        null=True,
+        blank=True,
+        verbose_name="profissional responsável",
+    )
+
+    class Meta:
+        db_table = "atendimento_multidisciplinar"
+        verbose_name = "Atendimento Multidisciplinar"
+        verbose_name_plural = "Atendimentos Multidisciplinares"
+        ordering = ("-data_atendimento",)
+        indexes = (
+            models.Index(fields=("especialidade",), name="multidisciplinar_espec_idx"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.get_especialidade_display()} - {self.pessoa.nome_completo}"

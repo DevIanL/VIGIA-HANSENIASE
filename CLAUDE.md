@@ -160,4 +160,4 @@ Anotadas para não serem inventadas. Perguntar quando a tarefa correspondente ch
 | Limiares de cor do dashboard: a partir de que dia fica amarelo e a partir de qual fica vermelho | Tarefas 3.1 e 4.2 |
 | Esquema terapêutico: PQT-U (esquema único atual) ou PQT clássico PB/MB, e a lista de tipos de cartela | Tarefas 1.4 e 4.6 |
 | Lista oficial de nervos e pontos de monofilamento do formulário da ANS | Tarefas 1.3 e 4.4 |
-| Validade da validação de planejamento familiar: mês-calendário ou 30 dias corridos | Tarefas 1.5 e 4.6 |
+| Validade da validação de planejamento familiar — adotei **mês-calendário** (`mes_referencia` normalizado para o dia 1). As datas do exame e da aplicação ficam gravadas, então migrar para 30 dias corridos é só trocar a consulta | Tarefa 4.6 |

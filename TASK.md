@@ -27,6 +27,11 @@ Este documento guia a construção do software. A Inteligência Artificial deve 
   - **Requisito:** Atenção extrema ao auto-relacionamento (N:M) na tabela associativa `Possui_Contato` referenciando `Pessoa` (Paciente Índice e Contato)[cite: 11, 13].
   - **Verificação:** Rodar `python manage.py migrate`. Todas as 11 tabelas principais devem refletir a estrutura do banco.
 
+- [x] **Tarefa 1.5: Entidades Complementares (ADR 06)** *(acrescentada durante a execucao)*
+  - **Acao:** Criar `Validacao_Planejamento_Familiar`, `Reacao_Hansenica`, `Acompanhamento_Pos_Alta` e `Atendimento_Multidisciplinar`; acrescentar `data_alta`/`tipo_alta` em `Confirmacao_diagnostico`, a divisao supervisionada/domiciliar em `Registro_Doses` e as caracteristicas estruturadas em `Lesoes`.
+  - **Motivo:** As Tarefas 4.5, 4.6 e 4.7 exigem dados que as 11 tabelas do dicionario nao armazenam. Sem a validacao mensal da enfermagem, o bloqueio da farmacia nao tem estado para consultar.
+  - **Verificacao:** Rodar `migrate` e conferir as 15 tabelas. Simular a decisao da farmacia para mulher em idade fertil em uso de talidomida, com e sem validacao no mes.
+
 ---
 
 ## FASE 2: A Camada de API (Django REST Framework)

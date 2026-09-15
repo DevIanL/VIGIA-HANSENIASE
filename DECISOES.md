@@ -29,3 +29,15 @@
 - **Contexto:** Precisamos de uma interface ágil para rodar mapas corporais (canvas) e formulários extensos sem recarregar a página, além de evitar alucinações visuais da IA[cite: 13].
 - **Decisão:** React (SPA) tipado estritamente com TypeScript e estilizado com Tailwind CSS v3[cite: 13].
 - **Consequência:** Tipagem garante que o front-end obedeça ao contrato de dados do Django. Uso da v3 do Tailwind evita falhas de compilação em código gerado por LLMs[cite: 13].
+## ADR 06: Entidades complementares para as Fases 4 e 5
+- **Status:** Aprovado
+- **Contexto:** O dicionário de dados define 11 tabelas, mas as Tarefas 4.5, 4.6 e 4.7 exigem dados que nenhuma delas armazena. O caso grave é o bloqueio da farmácia (Tarefa 4.6): sem um registro consultável da validação mensal da enfermagem, a regra de segurança central do sistema não tem onde ler seu estado, e o desvio físico que o software existe para corrigir continuaria acontecendo dentro dele.
+- **Decisão:** Acrescentar quatro entidades e complementar três já existentes, preservando o dicionário original como base:
+  - `Validacao_Planejamento_Familiar` — Beta hCG e anticoncepcional por mês de competência; é o que destrava a dispensação.
+  - `Reacao_Hansenica` — reações Tipo 1 e 2, distinção entre Tratamento de Reação (< 5 anos) e Recidiva (> 5 anos), e a medicação teratogênica que aciona o bloqueio.
+  - `Acompanhamento_Pos_Alta` — controle quinquenal, anos 1 a 5, para detecção de falência terapêutica.
+  - `Atendimento_Multidisciplinar` — abas de Serviço Social, Fisioterapia e Psicologia, com o conteúdo variável em JSONB.
+  - `Confirmacao_diagnostico` ganha `data_alta` e `tipo_alta`: sem eles não há como iniciar o relógio de 5 anos nem separar tratamento ativo de encerrado.
+  - `Registro_Doses` ganha `dose_supervisionada_tomada` e `doses_domiciliares_entregues`, a divisão que o minimundo descreve e o dicionário não previa.
+  - `Lesoes` ganha cor, prurido, perda de pelos e as três sensibilidades em colunas próprias, em vez de texto livre.
+- **Consequência:** O banco passa de 11 para 15 tabelas. Em troca, as regras clínicas das Fases 4 e 5 tornam-se implementáveis e consultáveis, e os dados do body map e do Serviço Social viram estatística epidemiológica em vez de prosa.
