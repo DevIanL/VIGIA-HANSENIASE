@@ -76,6 +76,7 @@ VIGIA-HANSENIASE/
 | # | Tema | Decisão |
 |---|---|---|
 | D1 | Modelagem | 11 tabelas do dicionário **+ 4 entidades extras** (ADR 06) |
+| D8 | Body map | `Lesoes` ganha colunas estruturadas: cor, prurido, perda de pelos e as 3 sensibilidades (térmica, dolorosa, tátil) em vez de texto livre. Entra na Tarefa 1.5 |
 | D2 | Chave primária | `UUIDField(primary_key=True, default=uuid.uuid4, editable=False)` em todas |
 | D3 | Ambiente dev | Postgres + Redis em Docker; Django e Vite rodando local |
 | D4 | Autenticação | `django.contrib.auth.User` + Groups por perfil; DRF `SessionAuthentication` |
