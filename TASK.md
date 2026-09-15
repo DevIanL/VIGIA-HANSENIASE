@@ -37,7 +37,7 @@ Este documento guia a construção do software. A Inteligência Artificial deve 
 ## FASE 2: A Camada de API (Django REST Framework)
 > **Objetivo:** Expor os dados com segurança para o frontend consumir.
 
-- [ ] **Tarefa 2.1: Serializers Básicos**
+- [x] **Tarefa 2.1: Serializers Básicos**
   - **Ação:** Criar `serializers.py` para as entidades da Fase 1, usando `ModelSerializer`[cite: 12].
   - **Verificação:** Testar tipagem para garantir que UUIDs e Datas estão sendo formatados corretamente.
 

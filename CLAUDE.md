@@ -116,6 +116,23 @@ VIGIA-HANSENIASE/
 - **Tailwind v3** — o ADR 05 trava nessa versão de propósito; não migrar para a v4.
 - Os tipos em `src/types/` espelham o contrato do DRF.
 
+### Contrato da API (base para os tipos da Tarefa 4.1)
+
+Medido na Tarefa 2.1 com dados reais, não presumido:
+
+- **UUID** → string (`"39276951-4a7c-4278-80ff-529534bd2b11"`).
+- **`DateField`** → `"YYYY-MM-DD"`. **`DateTimeField`** → ISO 8601 já com o offset `-03:00`
+  de São Paulo.
+- **`DecimalField`** (`peso_atual`) → **string** `"62.50"`, não number. É o padrão do DRF para
+  não perder precisão em ponto flutuante; no TypeScript tipe como `string`.
+- **`JSONField`** → objeto aninhado com os tipos preservados (int continua int).
+- Propriedades calculadas (`idade`, `esta_ativo`, `libera_dispensacao`,
+  `usa_medicamento_teratogenico`) chegam prontas do backend. **O frontend nunca recalcula
+  regra clínica.**
+- Armadilha: `serializer.data` devolve objetos `UUID` do Python nas FKs; quem os converte em
+  string é o `JSONRenderer`. Em task do Celery ou comando de manage use
+  `JSONRenderer().render(...)` — `json.dumps(serializer.data)` estoura `TypeError`.
+
 ### Configuração
 
 - `settings.py` lê tudo de variável de ambiente, com `backend/.env` carregado via `python-dotenv`.

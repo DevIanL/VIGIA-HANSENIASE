@@ -1,0 +1,401 @@
+"""Serializers da API do VigiaHanseníase.
+
+Traduzem os models da Fase 1 para o contrato JSON que o frontend consome.
+
+Os campos são declarados um a um, e não via `fields = "__all__"`, de propósito: em
+sistema de dado clínico a superfície exposta pela API precisa ser uma decisão
+consciente, nunca o efeito colateral de alguém acrescentar uma coluna no model.
+
+As `ReadOnlyField` expõem as propriedades calculadas no backend (`libera_dispensacao`,
+`esta_ativo`, `usa_medicamento_teratogenico`). Elas carregam regra clínica e o
+frontend deve lê-las prontas, jamais recalculá-las por conta própria.
+"""
+
+from __future__ import annotations
+
+from rest_framework import serializers
+
+from vigilancia.models import (
+    AcompanhamentoPosAlta,
+    AtendimentoMultidisciplinar,
+    AtendimentoTriagem,
+    AvaliacaoClinica,
+    AvaliacaoNeurologica,
+    ConfirmacaoDiagnostico,
+    InvestigacaoLaboratorial,
+    Lesao,
+    MonitoramentoContato,
+    Pessoa,
+    PossuiContato,
+    ReacaoHansenica,
+    RegistroDose,
+    UnidadeSaude,
+    ValidacaoPlanejamentoFamiliar,
+)
+
+
+class UnidadeSaudeSerializer(serializers.ModelSerializer[UnidadeSaude]):
+    """Unidade de saúde de referência para a territorialização."""
+
+    class Meta:
+        model = UnidadeSaude
+        fields = ("id_unidade", "nome_unidade", "bairro")
+
+
+class PessoaSerializer(serializers.ModelSerializer[Pessoa]):
+    """Cadastro central. `idade` vem calculada porque o bloqueio da farmácia
+    depende dela (mulher com menos de 55 anos) e essa conta não pode divergir
+    entre backend e frontend."""
+
+    idade = serializers.ReadOnlyField()
+    unidade_nome = serializers.CharField(source="unidade.nome_unidade", read_only=True)
+
+    class Meta:
+        model = Pessoa
+        fields = (
+            "id_pessoa",
+            "nome_completo",
+            "data_nascimento",
+            "idade",
+            "cartao_sus",
+            "rg",
+            "telefone",
+            "sexo",
+            "nome_mae",
+            "nome_pai",
+            "estado_civil",
+            "cor",
+            "escolaridade",
+            "endereco",
+            "bairro",
+            "municipio",
+            "ponto_referencia",
+            "status_geral",
+            "gestante",
+            "trimestre_gestacao",
+            "unidade",
+            "unidade_nome",
+        )
+
+
+class AtendimentoTriagemSerializer(serializers.ModelSerializer[AtendimentoTriagem]):
+    """Registro da recepção. O desfecho `DESCARTADO` encerra a jornada clínica sem
+    apagar o registro, que continua alimentando as estatísticas do serviço."""
+
+    pessoa_nome = serializers.CharField(source="pessoa.nome_completo", read_only=True)
+
+    class Meta:
+        model = AtendimentoTriagem
+        fields = (
+            "id_triagem",
+            "data_hora_atendimento",
+            "origem_encaminhamento",
+            "desfecho",
+            "observacoes_iniciais",
+            "pessoa",
+            "pessoa_nome",
+        )
+
+
+class LesaoSerializer(serializers.ModelSerializer[Lesao]):
+    """Marcação do body map. As coordenadas são normalizadas (0.0 a 1.0) para o
+    desenho sobreviver ao redimensionamento do canvas."""
+
+    class Meta:
+        model = Lesao
+        fields = (
+            "id_lesao",
+            "coordenada_x",
+            "coordenada_y",
+            "regiao_anatomica",
+            "tipo_lesao",
+            "cor_lesao",
+            "prurido",
+            "perda_pelos",
+            "sensibilidade_termica",
+            "sensibilidade_dolorosa",
+            "sensibilidade_tatil",
+            "descricao_especifica",
+            "avaliacao_clinica",
+        )
+
+
+class AvaliacaoClinicaSerializer(serializers.ModelSerializer[AvaliacaoClinica]):
+    """Consulta médica com as lesões aninhadas apenas para leitura.
+
+    A gravação de lesão é feita pelo endpoint próprio de `Lesao`: escrita aninhada
+    exigiria `create`/`update` customizados e tornaria o salvamento parcial do body
+    map mais difícil de controlar.
+    """
+
+    lesoes = LesaoSerializer(many=True, read_only=True)
+    pessoa_nome = serializers.CharField(source="pessoa.nome_completo", read_only=True)
+
+    class Meta:
+        model = AvaliacaoClinica
+        fields = (
+            "id_avaliacao_clinica",
+            "data_hora_avaliacao_clinica",
+            "motivo_investigacao_clinica",
+            "tempo_doenca_meses",
+            "historia_resumida",
+            "foco_suspeito",
+            "pessoa",
+            "pessoa_nome",
+            "lesoes",
+        )
+
+
+class AvaliacaoNeurologicaSerializer(serializers.ModelSerializer[AvaliacaoNeurologica]):
+    """Avaliação Neurológica Simplificada. Os quatro mapas trafegam como objetos
+    JSON aninhados, exatamente como estão gravados em JSONB."""
+
+    pessoa_nome = serializers.CharField(source="pessoa.nome_completo", read_only=True)
+
+    class Meta:
+        model = AvaliacaoNeurologica
+        fields = (
+            "id_avaliacao_neurologica",
+            "data_hora_avaliacao_neurologica",
+            "momento_avaliacao",
+            "grau_incapacidade_olhos",
+            "grau_incapacidade_maos",
+            "grau_incapacidade_pes",
+            "grau_incapacidade_maior",
+            "mapa_rosto_olhos",
+            "mapa_palpacao_nervos",
+            "mapa_forca_motora",
+            "mapa_sensibilidade_monofilamentos",
+            "pessoa",
+            "pessoa_nome",
+        )
+
+
+class InvestigacaoLaboratorialSerializer(serializers.ModelSerializer[InvestigacaoLaboratorial]):
+    """Exames solicitados e seus laudos."""
+
+    pessoa_nome = serializers.CharField(source="pessoa.nome_completo", read_only=True)
+
+    class Meta:
+        model = InvestigacaoLaboratorial
+        fields = (
+            "id_investigacao_laboratorial",
+            "tipo_exame",
+            "status",
+            "data_solicitacao",
+            "data_resultado",
+            "resultado_conclusao",
+            "dados_laudo",
+            "pessoa",
+            "pessoa_nome",
+        )
+
+
+class ConfirmacaoDiagnosticoSerializer(serializers.ModelSerializer[ConfirmacaoDiagnostico]):
+    """Ficha SINAN. `esta_ativo` distingue tratamento em curso de encerrado — é o
+    filtro que o motor de alertas da Fase 3 usa."""
+
+    esta_ativo = serializers.ReadOnlyField()
+    pessoa_nome = serializers.CharField(source="pessoa.nome_completo", read_only=True)
+
+    class Meta:
+        model = ConfirmacaoDiagnostico
+        fields = (
+            "id_confirmacao",
+            "numero_sinan",
+            "data_notificacao",
+            "forma_clinica",
+            "classificacao_operacional",
+            "esquema_terapeutico",
+            "classificacao_epidemiologica",
+            "modo_deteccao",
+            "data_alta",
+            "tipo_alta",
+            "esta_ativo",
+            "pessoa",
+            "pessoa_nome",
+        )
+
+
+class RegistroDoseSerializer(serializers.ModelSerializer[RegistroDose]):
+    """Visita mensal da PQT.
+
+    Atenção ao consumir: `peso_atual` chega como **string** ("62.50"), e não number.
+    É o comportamento padrão do DRF para DecimalField, mantido de propósito para não
+    perder precisão em ponto flutuante.
+    """
+
+    paciente_nome = serializers.CharField(
+        source="confirmacao.pessoa.nome_completo", read_only=True
+    )
+
+    class Meta:
+        model = RegistroDose
+        fields = (
+            "id_registro_dose",
+            "data_visita",
+            "numero_dose",
+            "peso_atual",
+            "tipo_cartela",
+            "dose_supervisionada_tomada",
+            "doses_domiciliares_entregues",
+            "presenca_reacao_adversa",
+            "conduta_medica",
+            "confirmacao",
+            "paciente_nome",
+        )
+
+
+class MonitoramentoContatoSerializer(serializers.ModelSerializer[MonitoramentoContato]):
+    """Acompanhamento preventivo do contato.
+
+    `apresentou_sintomas` é o único gatilho que converte contato em paciente ativo;
+    teste rápido reagente sozinho mantém a pessoa apenas em monitoramento.
+    """
+
+    pessoa_nome = serializers.CharField(source="pessoa.nome_completo", read_only=True)
+
+    class Meta:
+        model = MonitoramentoContato
+        fields = (
+            "id_monitoramento",
+            "data_avaliacao",
+            "mes_acompanhamento",
+            "apresentou_sintomas",
+            "conduta",
+            "pessoa",
+            "pessoa_nome",
+        )
+
+
+class PossuiContatoSerializer(serializers.ModelSerializer[PossuiContato]):
+    """Vínculo da árvore de contatos. As duas pontas são `Pessoa`."""
+
+    paciente_indice_nome = serializers.CharField(
+        source="paciente_indice.nome_completo", read_only=True
+    )
+    contato_nome = serializers.CharField(source="contato.nome_completo", read_only=True)
+
+    class Meta:
+        model = PossuiContato
+        fields = (
+            "id_possui_contato",
+            "paciente_indice",
+            "paciente_indice_nome",
+            "contato",
+            "contato_nome",
+            "grau_parentesco",
+            "tipo_contato",
+            "data_teste_rapido",
+            "resultado_teste_rapido",
+            "desfecho_conduta",
+        )
+
+
+class ValidacaoPlanejamentoFamiliarSerializer(
+    serializers.ModelSerializer[ValidacaoPlanejamentoFamiliar]
+):
+    """Validação mensal da enfermagem.
+
+    `libera_dispensacao` é a resposta pronta para a tela da farmácia: a decisão de
+    travar ou liberar a entrega é calculada aqui, no backend, e nunca reimplementada
+    no frontend.
+    """
+
+    libera_dispensacao = serializers.ReadOnlyField()
+    pessoa_nome = serializers.CharField(source="pessoa.nome_completo", read_only=True)
+    profissional_nome = serializers.CharField(
+        source="profissional_responsavel.username", read_only=True
+    )
+
+    class Meta:
+        model = ValidacaoPlanejamentoFamiliar
+        fields = (
+            "id_validacao",
+            "mes_referencia",
+            "data_beta_hcg",
+            "resultado_beta_hcg",
+            "data_anticoncepcional",
+            "metodo_anticoncepcional",
+            "libera_dispensacao",
+            "observacoes",
+            "pessoa",
+            "pessoa_nome",
+            "profissional_responsavel",
+            "profissional_nome",
+        )
+
+
+class ReacaoHansenicaSerializer(serializers.ModelSerializer[ReacaoHansenica]):
+    """Reação hansênica tratada em paralelo à PQT.
+
+    `usa_medicamento_teratogenico` é o que aciona o bloqueio da farmácia e vem
+    calculado a partir da medicação em uso.
+    """
+
+    esta_ativa = serializers.ReadOnlyField()
+    usa_medicamento_teratogenico = serializers.ReadOnlyField()
+    pessoa_nome = serializers.CharField(source="pessoa.nome_completo", read_only=True)
+
+    class Meta:
+        model = ReacaoHansenica
+        fields = (
+            "id_reacao",
+            "tipo_reacao",
+            "classificacao",
+            "data_inicio",
+            "data_fim",
+            "medicacao",
+            "esta_ativa",
+            "usa_medicamento_teratogenico",
+            "conduta",
+            "pessoa",
+            "pessoa_nome",
+            "confirmacao",
+        )
+
+
+class AcompanhamentoPosAltaSerializer(serializers.ModelSerializer[AcompanhamentoPosAlta]):
+    """Controle quinquenal pós-cura."""
+
+    paciente_nome = serializers.CharField(
+        source="confirmacao.pessoa.nome_completo", read_only=True
+    )
+
+    class Meta:
+        model = AcompanhamentoPosAlta
+        fields = (
+            "id_acompanhamento",
+            "ano_acompanhamento",
+            "data_avaliacao",
+            "resultado_baciloscopia",
+            "suspeita_falencia",
+            "conduta",
+            "confirmacao",
+            "paciente_nome",
+        )
+
+
+class AtendimentoMultidisciplinarSerializer(
+    serializers.ModelSerializer[AtendimentoMultidisciplinar]
+):
+    """Abas de Serviço Social, Fisioterapia e Psicologia no prontuário unificado."""
+
+    pessoa_nome = serializers.CharField(source="pessoa.nome_completo", read_only=True)
+    profissional_nome = serializers.CharField(
+        source="profissional_responsavel.username", read_only=True
+    )
+
+    class Meta:
+        model = AtendimentoMultidisciplinar
+        fields = (
+            "id_atendimento",
+            "especialidade",
+            "data_atendimento",
+            "dados_atendimento",
+            "evolucao",
+            "pessoa",
+            "pessoa_nome",
+            "profissional_responsavel",
+            "profissional_nome",
+        )

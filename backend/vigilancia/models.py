@@ -199,6 +199,18 @@ class Pessoa(models.Model):
     def __str__(self) -> str:
         return self.nome_completo
 
+    @property
+    def idade(self) -> int:
+        """Idade em anos completos na data de hoje.
+
+        Fica no model, e nao na tela, porque o bloqueio da farmacia depende dela
+        (mulher com menos de 55 anos): essa conta nao pode divergir entre camadas.
+        """
+        hoje = timezone.localdate()
+        nascimento = self.data_nascimento
+        antes_do_aniversario = (hoje.month, hoje.day) < (nascimento.month, nascimento.day)
+        return hoje.year - nascimento.year - int(antes_do_aniversario)
+
 
 class AtendimentoTriagem(models.Model):
     """Registro da recepção — a logística da chegada, antes do atendimento médico.
