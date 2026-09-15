@@ -166,6 +166,18 @@ class Pessoa(models.Model):
         verbose_name="unidade de saúde de referência",
     )
 
+    # Auto-relacionamento N:M destacado pela Tarefa 1.4: a arvore de contatos liga
+    # Pessoa a Pessoa atraves de PossuiContato, que carrega os atributos do vinculo.
+    contatos = models.ManyToManyField(
+        "self",
+        through="PossuiContato",
+        through_fields=("paciente_indice", "contato"),
+        symmetrical=False,
+        related_name="pacientes_indice",
+        verbose_name="contatos rastreados",
+        blank=True,
+    )
+
     class Meta:
         db_table = "pessoa"
         verbose_name = "Pessoa"
@@ -473,3 +485,273 @@ class InvestigacaoLaboratorial(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_tipo_exame_display()} de {self.pessoa.nome_completo}"
+
+
+class ConfirmacaoDiagnostico(models.Model):
+    """Ficha oficial de notificação (SINAN).
+
+    Marca a virada de "suspeito" para paciente em tratamento ativo. Uma pessoa pode
+    ter mais de uma confirmação ao longo da vida: a recidiva após 5 anos gera uma
+    notificação nova, e não a edição da antiga.
+    """
+
+    class FormaClinica(models.TextChoices):
+        INDETERMINADA = "INDETERMINADA", "Indeterminada"
+        TUBERCULOIDE = "TUBERCULOIDE", "Tuberculóide"
+        DIMORFA = "DIMORFA", "Dimorfa"
+        VIRCHOWIANA = "VIRCHOWIANA", "Virchowiana"
+        NEURAL_PURA = "NEURAL_PURA", "Neural pura"
+
+    class ClassificacaoOperacional(models.TextChoices):
+        PB = "PB", "Paucibacilar"
+        MB = "MB", "Multibacilar"
+
+    class EsquemaTerapeutico(models.TextChoices):
+        PQT_PB = "PQT_PB", "PQT-PB (6 doses)"
+        PQT_MB = "PQT_MB", "PQT-MB (12 doses)"
+        PQT_U = "PQT_U", "PQT-U (esquema único)"
+
+    class ClassificacaoEpidemiologica(models.TextChoices):
+        CASO_NOVO = "CASO_NOVO", "Caso novo"
+        RECIDIVA = "RECIDIVA", "Recidiva"
+        TRANSFERENCIA = "TRANSFERENCIA", "Transferência"
+
+    class ModoDeteccao(models.TextChoices):
+        ENCAMINHAMENTO = "ENCAMINHAMENTO", "Encaminhamento"
+        DEMANDA_ESPONTANEA = "DEMANDA_ESPONTANEA", "Demanda espontânea"
+        EXAME_COLETIVIDADE = "EXAME_COLETIVIDADE", "Exame de coletividade"
+        EXAME_CONTATOS = "EXAME_CONTATOS", "Exame de contatos"
+        OUTRO = "OUTRO", "Outro modo"
+
+    id_confirmacao = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # Único como o cartão SUS, e nulo até a notificação sair (ver Pessoa.cartao_sus).
+    numero_sinan = models.CharField(
+        "número SINAN", max_length=50, unique=True, null=True, blank=True
+    )
+    data_notificacao = models.DateField("data da notificação", default=timezone.localdate)
+    forma_clinica = models.CharField("forma clínica", max_length=50, choices=FormaClinica.choices)
+    classificacao_operacional = models.CharField(
+        "classificação operacional", max_length=10, choices=ClassificacaoOperacional.choices
+    )
+    esquema_terapeutico = models.CharField(
+        "esquema terapêutico", max_length=50, choices=EsquemaTerapeutico.choices
+    )
+    classificacao_epidemiologica = models.CharField(
+        "classificação epidemiológica",
+        max_length=50,
+        choices=ClassificacaoEpidemiologica.choices,
+        default=ClassificacaoEpidemiologica.CASO_NOVO,
+    )
+    modo_deteccao = models.CharField(
+        "modo de detecção", max_length=50, choices=ModoDeteccao.choices
+    )
+
+    pessoa = models.ForeignKey(
+        Pessoa,
+        on_delete=models.PROTECT,
+        related_name="confirmacoes_diagnostico",
+        db_column="id_pessoa",
+        verbose_name="paciente notificado",
+    )
+
+    class Meta:
+        db_table = "confirmacao_diagnostico"
+        verbose_name = "Confirmação de Diagnóstico"
+        verbose_name_plural = "Confirmações de Diagnóstico"
+        ordering = ("-data_notificacao",)
+
+    def __str__(self) -> str:
+        sinan = self.numero_sinan or "sem SINAN"
+        return f"{self.pessoa.nome_completo} - {self.classificacao_operacional} ({sinan})"
+
+
+class RegistroDose(models.Model):
+    """Visita mensal do paciente para tomar a Poliquimioterapia (PQT).
+
+    É a batida do relógio de 28 dias: a ausência de um registro novo dentro da
+    janela é o que dispara o alerta de abandono da Fase 3.
+    """
+
+    id_registro_dose = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    data_visita = models.DateField("data da visita", default=timezone.localdate)
+    numero_dose = models.PositiveSmallIntegerField(
+        "número da dose", validators=(MinValueValidator(1), MaxValueValidator(12))
+    )
+    peso_atual = models.DecimalField(
+        "peso atual (kg)", max_digits=5, decimal_places=2, null=True, blank=True
+    )
+    # Texto livre por ora: a lista oficial de cartelas (PQT-U x PQT clássico) ainda
+    # depende de confirmação com a equipe.
+    tipo_cartela = models.CharField("tipo de cartela", max_length=50, blank=True)
+    presenca_reacao_adversa = models.BooleanField("houve reação adversa", default=False)
+    conduta_medica = models.TextField("conduta médica", blank=True)
+
+    confirmacao = models.ForeignKey(
+        ConfirmacaoDiagnostico,
+        on_delete=models.PROTECT,
+        related_name="doses",
+        db_column="id_confirmacao",
+        verbose_name="tratamento",
+    )
+
+    class Meta:
+        db_table = "registro_doses"
+        verbose_name = "Registro de Dose"
+        verbose_name_plural = "Registros de Doses"
+        ordering = ("confirmacao", "numero_dose")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("confirmacao", "numero_dose"),
+                name="registro_dose_unica_por_tratamento",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(numero_dose__gte=1) & models.Q(numero_dose__lte=12),
+                name="registro_dose_numero_entre_1_e_12",
+            ),
+        )
+        indexes = (
+            # O motor de alertas da Fase 3 varre a última visita de cada tratamento.
+            models.Index(fields=("-data_visita",), name="registro_dose_data_visita_idx"),
+        )
+
+    def __str__(self) -> str:
+        return f"Dose {self.numero_dose} de {self.confirmacao.pessoa.nome_completo}"
+
+
+class MonitoramentoContato(models.Model):
+    """Acompanhamento preventivo anual do contato com teste rápido reagente.
+
+    `apresentou_sintomas` é o gatilho que devolve o contato para a triagem: só o
+    sintoma clínico o converte em paciente ativo, nunca o teste reagente sozinho.
+    """
+
+    class MesAcompanhamento(models.IntegerChoices):
+        MES_3 = 3, "3 meses"
+        MES_6 = 6, "6 meses"
+        MES_12 = 12, "12 meses"
+
+    id_monitoramento = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    data_avaliacao = models.DateField("data da avaliação", default=timezone.localdate)
+    mes_acompanhamento = models.PositiveSmallIntegerField(
+        "mês de acompanhamento", choices=MesAcompanhamento.choices
+    )
+    apresentou_sintomas = models.BooleanField("apresentou sintomas", default=False)
+    conduta = models.TextField("conduta", blank=True)
+
+    pessoa = models.ForeignKey(
+        Pessoa,
+        on_delete=models.PROTECT,
+        related_name="monitoramentos",
+        db_column="id_pessoa",
+        verbose_name="contato monitorado",
+    )
+
+    class Meta:
+        db_table = "monitoramento_contato"
+        verbose_name = "Monitoramento de Contato"
+        verbose_name_plural = "Monitoramentos de Contato"
+        ordering = ("-data_avaliacao",)
+        indexes = (
+            models.Index(fields=("apresentou_sintomas",), name="monitoramento_sintomas_idx"),
+        )
+
+    def __str__(self) -> str:
+        return f"Monitoramento {self.mes_acompanhamento}m de {self.pessoa.nome_completo}"
+
+
+class PossuiContato(models.Model):
+    """Rastreio familiar: tabela associativa N:M auto-relacionada em `Pessoa`.
+
+    O ponto delicado do modelo. As duas pontas apontam para a mesma tabela — o
+    paciente índice e o contato são ambos `Pessoa` — o que permite que um contato
+    vire paciente sem cadastro novo, preservando todo o histórico de vigilância.
+
+    Duas travas de banco protegem a relação: o par é único (não se cadastra o mesmo
+    contato duas vezes para o mesmo paciente) e ninguém pode ser contato de si mesmo.
+    """
+
+    class GrauParentesco(models.TextChoices):
+        CONJUGE = "CONJUGE", "Cônjuge / companheiro(a)"
+        FILHO = "FILHO", "Filho(a)"
+        PAI = "PAI", "Pai"
+        MAE = "MAE", "Mãe"
+        IRMAO = "IRMAO", "Irmão / irmã"
+        AVO = "AVO", "Avô / avó"
+        NETO = "NETO", "Neto(a)"
+        OUTRO_FAMILIAR = "OUTRO_FAMILIAR", "Outro familiar"
+        SEM_PARENTESCO = "SEM_PARENTESCO", "Sem parentesco"
+
+    class TipoContato(models.TextChoices):
+        DOMICILIAR = "DOMICILIAR", "Domiciliar"
+        SOCIAL = "SOCIAL", "Social"
+
+    class ResultadoTesteRapido(models.TextChoices):
+        REAGENTE = "REAGENTE", "Reagente"
+        NAO_REAGENTE = "NAO_REAGENTE", "Não reagente"
+        INCONCLUSIVO = "INCONCLUSIVO", "Inconclusivo"
+
+    class DesfechoConduta(models.TextChoices):
+        VACINACAO_BCG = "VACINACAO_BCG", "Vacinação BCG"
+        VIGILANCIA_ATIVA = "VIGILANCIA_ATIVA", "Vigilância ativa"
+        ENCAMINHADO_TRIAGEM = "ENCAMINHADO_TRIAGEM", "Encaminhado para triagem"
+        SEM_ALTERACAO = "SEM_ALTERACAO", "Sem alteração"
+
+    # PK própria em vez da chave composta do dicionário: a unicidade do par fica
+    # garantida pela UniqueConstraint abaixo, e uma PK de coluna única mantém a
+    # entidade roteável pelo DRF na Fase 2.
+    id_possui_contato = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+
+    paciente_indice = models.ForeignKey(
+        Pessoa,
+        on_delete=models.PROTECT,
+        related_name="contatos_rastreados",
+        db_column="id_paciente_indice",
+        verbose_name="paciente índice",
+    )
+    contato = models.ForeignKey(
+        Pessoa,
+        on_delete=models.PROTECT,
+        related_name="vinculos_como_contato",
+        db_column="id_contato",
+        verbose_name="contato",
+    )
+
+    grau_parentesco = models.CharField(
+        "grau de parentesco", max_length=50, choices=GrauParentesco.choices
+    )
+    tipo_contato = models.CharField(
+        "tipo de contato",
+        max_length=50,
+        choices=TipoContato.choices,
+        default=TipoContato.DOMICILIAR,
+    )
+    data_teste_rapido = models.DateField("data do teste rápido", null=True, blank=True)
+    resultado_teste_rapido = models.CharField(
+        "resultado do teste rápido",
+        max_length=20,
+        choices=ResultadoTesteRapido.choices,
+        blank=True,
+    )
+    desfecho_conduta = models.CharField(
+        "desfecho / conduta", max_length=50, choices=DesfechoConduta.choices, blank=True
+    )
+
+    class Meta:
+        db_table = "possui_contato"
+        verbose_name = "Vínculo de Contato"
+        verbose_name_plural = "Vínculos de Contato"
+        ordering = ("paciente_indice", "contato")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("paciente_indice", "contato"), name="possui_contato_par_unico"
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(paciente_indice=models.F("contato")),
+                name="possui_contato_nao_e_de_si_mesmo",
+            ),
+        )
+
+    def __str__(self) -> str:
+        parentesco = self.get_grau_parentesco_display().lower()
+        indice = self.paciente_indice.nome_completo
+        return f"{self.contato.nome_completo} e {parentesco} de {indice}"

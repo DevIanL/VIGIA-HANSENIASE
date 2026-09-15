@@ -22,7 +22,7 @@ Este documento guia a construção do software. A Inteligência Artificial deve 
   - **Requisito:** Utilizar o campo `JSONField` nativo do Django (que traduz para JSONB no PostgreSQL) para os atributos `mapa_rosto_olhos`, `mapa_palpacao_nervos`, `mapa_forca_motora`, `mapa_sensibilidade_monofilamentos` e `dados_laudo`[cite: 11, 12, 13].
   - **Verificação:** Linter deve validar uso do `models.JSONField`.
 
-- [ ] **Tarefa 1.4: Tratamento e Contatos (Relacionamentos Especiais)**
+- [x] **Tarefa 1.4: Tratamento e Contatos (Relacionamentos Especiais)**
   - **Ação:** Criar `Confirmacao_diagnostico`, `Registro_Doses`, `Monitoramento_Contato` e a tabela associativa `Possui_Contato`[cite: 11, 13].
   - **Requisito:** Atenção extrema ao auto-relacionamento (N:M) na tabela associativa `Possui_Contato` referenciando `Pessoa` (Paciente Índice e Contato)[cite: 11, 13].
   - **Verificação:** Rodar `python manage.py migrate`. Todas as 11 tabelas principais devem refletir a estrutura do banco.
