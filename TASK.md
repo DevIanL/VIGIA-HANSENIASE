@@ -59,7 +59,7 @@ Este documento guia a construção do software. A Inteligência Artificial deve 
 ## FASE 4: Frontend (React + TypeScript + Tailwind)
 > **Objetivo:** Criar as telas que espelham o fluxo físico do ambulatório, bloqueando falhas geográficas[cite: 10, 13].
 
-- [ ] **Tarefa 4.1: Tipagem Base (O Contrato Visual)**
+- [x] **Tarefa 4.1: Tipagem Base (O Contrato Visual)**
   - **Ação:** Criar os arquivos `.ts` na pasta `src/types/` declarando as interfaces `IPessoa`, `ITriagem`, etc., idênticas ao backend[cite: 12].
   - **Verificação:** O TypeScript não deve reportar erros de tipagem cruzada.
 
