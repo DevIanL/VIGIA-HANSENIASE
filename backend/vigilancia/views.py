@@ -16,7 +16,14 @@ O docstring de cada classe aparece como descrição na interface navegável do D
 
 from __future__ import annotations
 
-from rest_framework import viewsets
+from django.contrib.auth import authenticate, login, logout
+from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import ensure_csrf_cookie
+from rest_framework import permissions, status, viewsets
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from vigilancia.models import (
     AcompanhamentoPosAlta,
@@ -51,6 +58,12 @@ from vigilancia.serializers import (
     RegistroDoseSerializer,
     UnidadeSaudeSerializer,
     ValidacaoPlanejamentoFamiliarSerializer,
+)
+from vigilancia.tasks import (
+    SITUACAO_AMARELO,
+    SITUACAO_EM_DIA,
+    SITUACAO_VERMELHO,
+    levantar_alertas_pqt,
 )
 
 
@@ -265,3 +278,84 @@ class AtendimentoMultidisciplinarViewSet(
     filterset_fields = ("pessoa", "especialidade")
     search_fields = ("pessoa__nome_completo",)
     ordering_fields = ("data_atendimento",)
+
+
+class SessaoView(APIView):
+    """Sessão do profissional — quem está logado, entrar e sair.
+
+    Existe porque a API roda sob `IsAuthenticated` (decisão D4) e o frontend precisa
+    de um caminho em JSON para autenticar. A alternativa seria mandar a equipe usar
+    o formulário HTML do DRF, que não cabe numa SPA.
+
+    O `GET` vem decorado com `ensure_csrf_cookie`: é ele que entrega o cookie
+    `csrftoken` que o cliente devolve no cabeçalho `X-CSRFToken` a cada escrita.
+    """
+
+    permission_classes = (permissions.AllowAny,)
+
+    @method_decorator(ensure_csrf_cookie)
+    def get(self, request: Request) -> Response:
+        """Descreve a sessão atual. Responde 200 mesmo deslogado, para o frontend
+        conseguir decidir entre mostrar o login ou o sistema."""
+        usuario = request.user
+        if not usuario.is_authenticated:
+            return Response({"autenticado": False, "usuario": None, "perfis": []})
+        return Response(
+            {
+                "autenticado": True,
+                "usuario": usuario.get_username(),
+                "nome": usuario.get_full_name() or usuario.get_username(),
+                "perfis": sorted(usuario.groups.values_list("name", flat=True)),
+                "e_administrador": usuario.is_superuser,
+            }
+        )
+
+    def post(self, request: Request) -> Response:
+        """Autentica e abre a sessão."""
+        # request.data pode ser lista quando o corpo e um array JSON; um corpo
+        # fora do formato esperado vira credencial vazia, e nao erro 500.
+        corpo = request.data if isinstance(request.data, dict) else {}
+        usuario = authenticate(
+            request,
+            username=corpo.get("usuario", ""),
+            password=corpo.get("senha", ""),
+        )
+        if usuario is None:
+            return Response(
+                {"detail": "Usuário ou senha inválidos."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+        login(request, usuario)
+        return self.get(request)
+
+    def delete(self, request: Request) -> Response:
+        """Encerra a sessão."""
+        logout(request)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AlertasPQTView(APIView):
+    """Painel de alertas de atraso da PQT, já ordenado por criticidade.
+
+    Publica por HTTP o mesmo `levantar_alertas_pqt` que a task do Celery executa —
+    a classificação de cor tem uma fonte só. O resumo vem calculado junto para o
+    dashboard exibir os contadores sem refazer a conta.
+    """
+
+    def get(self, request: Request) -> Response:
+        alertas = levantar_alertas_pqt()
+        resumo = {
+            "total": len(alertas),
+            SITUACAO_EM_DIA.lower(): 0,
+            SITUACAO_AMARELO.lower(): 0,
+            SITUACAO_VERMELHO.lower(): 0,
+        }
+        for alerta in alertas:
+            resumo[str(alerta["situacao"]).lower()] += 1
+        return Response(
+            {
+                "gerado_em": timezone.localdate().isoformat(),
+                "resumo": resumo,
+                "alertas": alertas,
+            }
+        )

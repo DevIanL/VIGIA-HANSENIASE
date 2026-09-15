@@ -339,3 +339,36 @@ export interface IAlertaPQT {
   readonly dias_de_atraso: number;
   readonly situacao: SituacaoAlerta;
 }
+
+/* --------------------------------------------------------- Sessão e painéis */
+
+/**
+ * Sessão do profissional.
+ *
+ * União discriminada por `autenticado`: depois de um `if (sessao.autenticado)` o
+ * TypeScript garante que `usuario` e `perfis` existem, sem precisar de `!`.
+ */
+export type ISessao =
+  | { autenticado: false; usuario: null; perfis: [] }
+  | {
+      autenticado: true;
+      usuario: string;
+      nome: string;
+      perfis: string[];
+      e_administrador: boolean;
+    };
+
+/** Contadores do painel, calculados pelo backend. */
+export interface IResumoAlertas {
+  total: number;
+  em_dia: number;
+  amarelo: number;
+  vermelho: number;
+}
+
+/** Resposta de `GET /api/alertas/pqt/`. */
+export interface IPainelAlertas {
+  gerado_em: DataISO;
+  resumo: IResumoAlertas;
+  alertas: IAlertaPQT[];
+}

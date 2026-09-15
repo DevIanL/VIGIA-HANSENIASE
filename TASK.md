@@ -63,7 +63,7 @@ Este documento guia a construção do software. A Inteligência Artificial deve 
   - **Ação:** Criar os arquivos `.ts` na pasta `src/types/` declarando as interfaces `IPessoa`, `ITriagem`, etc., idênticas ao backend[cite: 12].
   - **Verificação:** O TypeScript não deve reportar erros de tipagem cruzada.
 
-- [ ] **Tarefa 4.2: Tela - Dashboard de Alertas e Gestão de Filas**
+- [x] **Tarefa 4.2: Tela - Dashboard de Alertas e Gestão de Filas**
   - **Ação:** Desenvolver a tela principal da equipe com indicadores visuais por cores (Amarelo para proximidade de exames/retornos; Vermelho para faltas e risco de abandono)[cite: 15].
   - **Verificação:** O dashboard deve listar os pacientes ordenados por criticidade de atendimento[cite: 15].
 

@@ -10,6 +10,7 @@ equipe do ambulatório usa no dia a dia.
 
 from __future__ import annotations
 
+from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from vigilancia import views
@@ -75,4 +76,10 @@ router.register(
     basename="acompanhamento-pos-alta",
 )
 
-urlpatterns = router.urls
+# Rotas que nao sao CRUD de entidade: a sessao do profissional e o painel de
+# alertas, que e calculo e nao tabela.
+urlpatterns = [
+    path("sessao/", views.SessaoView.as_view(), name="sessao"),
+    path("alertas/pqt/", views.AlertasPQTView.as_view(), name="alertas-pqt"),
+    *router.urls,
+]
