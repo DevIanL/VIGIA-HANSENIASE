@@ -134,7 +134,8 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_FILTER_BACKENDS": [
-        "django_filters.rest_framework.DjangoFilterBackend",
+        # Recusa filtro desconhecido em vez de ignora-lo. Ver vigilancia/filtros.py.
+        "vigilancia.filtros.FiltrosEstritos",
         "rest_framework.filters.SearchFilter",
         "rest_framework.filters.OrderingFilter",
     ],

@@ -120,6 +120,18 @@ VIGIA-HANSENIASE/
 - **Tailwind v3** — o ADR 05 trava nessa versão de propósito; não migrar para a v4.
 - Os tipos em `src/types/` espelham o contrato do DRF.
 
+### Filtros da API
+
+Todo filtro de lista passa por `vigilancia/filtros.py::FiltrosEstritos`. O
+`DjangoFilterBackend` padrão **ignora em silêncio** parâmetro que não reconhece e devolve a
+lista inteira com HTTP 200 — o pior tipo de falha num sistema clínico, porque a resposta
+errada tem a aparência da certa. O backend estrito transforma isso em 400, listando os
+filtros aceitos.
+
+Consequência prática: ao consumir um filtro novo no frontend, **declare-o em
+`filterset_fields`** do ViewSet, senão a chamada passa a falhar de imediato — que é
+exatamente o comportamento desejado.
+
 ### Contrato da API (base para os tipos da Tarefa 4.1)
 
 Medido na Tarefa 2.1 com dados reais, não presumido:
@@ -178,13 +190,32 @@ Estas não podem ser simplificadas, adiadas nem "otimizadas" em nenhuma sessão.
 
 ---
 
+## Protocolo clínico confirmado com a equipe
+
+**Cálculo do GIF (padrão do Ministério da Saúde).** Cada segmento recebe 0, 1 ou 2; avaliam-se
+os dois lados e fica o pior. `grau_incapacidade_maior` é o maior entre os três segmentos. O
+campo é **calculado e somente leitura** — o profissional marca os achados, nunca o grau.
+
+| Segmento | Grau 1 | Grau 2 |
+|---|---|---|
+| Olhos | força reduzida das pálpebras, sem deformidade visível | lagoftalmo, ectrópio, triquíase, opacidade corneana central, acuidade < 0,1 |
+| Mãos | sensibilidade palmar diminuída ou ausente | garra, reabsorção, mão caída, lesão trófica ou traumática |
+| Pés | sensibilidade plantar diminuída ou ausente | garra, reabsorção, pé caído, contratura do tornozelo, lesão trófica |
+
+**Nervos palpados (do minimundo):** Radial, Ulnar, Mediano, Tibial e Fibular — bilateral.
+
+**Monofilamentos (Semmes-Weinstein, malha do formulário oficial):** 11 pontos por mão
+(territórios ulnar, mediano e radial na região palmar) e 7 pontos por pé (território tibial
+posterior, região plantar). Escala de cores: verde 0,05 g · azul 0,2 g · violeta 2 g ·
+vermelho 4 g · laranja 10 g · rosa 300 g · preto (não sente nenhum filamento).
+
+---
+
 ## Pendências a confirmar com o usuário
 
 Anotadas para não serem inventadas. Perguntar quando a tarefa correspondente chegar.
 
 | Pendência | Onde importa |
 |---|---|
-| Algoritmo exato do GIF (vou implementar pelo padrão do Ministério da Saúde e submeter à validação) | Tarefa 4.4 |
 | Esquema terapêutico: PQT-U (esquema único atual) ou PQT clássico PB/MB, e a lista de tipos de cartela | Tarefas 1.4 e 4.6 |
-| Lista oficial de nervos e pontos de monofilamento do formulário da ANS | Tarefas 1.3 e 4.4 |
 | Validade da validação de planejamento familiar — adotei **mês-calendário** (`mes_referencia` normalizado para o dia 1). As datas do exame e da aplicação ficam gravadas, então migrar para 30 dias corridos é só trocar a consulta | Tarefa 4.6 |

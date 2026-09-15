@@ -1,0 +1,96 @@
+/**
+ * Prontuário unificado do paciente.
+ *
+ * Moldura comum das abas clínicas: cabeçalho com a identificação sempre visível e as
+ * abas como rotas filhas, para que cada uma tenha URL própria e possa ser
+ * compartilhada entre profissionais.
+ *
+ * O prontuário é um só, por paciente. Serviço Social, Fisioterapia e Psicologia
+ * escrevem aqui dentro em vez de manterem fichas paralelas — é o que o minimundo
+ * chama de visão 360°.
+ */
+
+import { useQuery } from "@tanstack/react-query";
+import { NavLink, Outlet, useParams } from "react-router-dom";
+
+import { obterPessoa } from "../api/recursos";
+import { formatarData } from "../formato";
+import { RotuloSexo, RotuloStatusGeral } from "../types";
+
+const ABAS = [{ para: ".", rotulo: "Avaliação clínica", fim: true }];
+
+function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {
+  return (
+    <div>
+      <dt className="text-xs uppercase tracking-wide text-slate-500">{rotulo}</dt>
+      <dd className="text-sm font-medium text-slate-800">{valor || "—"}</dd>
+    </div>
+  );
+}
+
+export function Prontuario() {
+  const { id = "" } = useParams();
+  const pessoa = useQuery({
+    queryKey: ["pessoa", id],
+    queryFn: () => obterPessoa(id),
+    enabled: id !== "",
+  });
+
+  if (pessoa.isPending) return <p className="text-slate-500">Carregando prontuário…</p>;
+  if (pessoa.isError) {
+    return (
+      <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-red-800">
+        {pessoa.error.message}
+      </p>
+    );
+  }
+
+  const p = pessoa.data;
+
+  return (
+    <div className="space-y-6">
+      <header className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">{p.nome_completo}</h1>
+            <p className="text-sm text-slate-500">
+              {formatarData(p.data_nascimento)} · {p.idade} anos · {RotuloSexo[p.sexo]}
+              {p.gestante && " · gestante"}
+            </p>
+          </div>
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700">
+            {RotuloStatusGeral[p.status_geral]}
+          </span>
+        </div>
+
+        <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Dado rotulo="Cartão SUS" valor={p.cartao_sus ?? ""} />
+          <Dado rotulo="Telefone" valor={p.telefone} />
+          <Dado rotulo="UBS de referência" valor={p.unidade_nome} />
+          <Dado rotulo="ACS" valor={p.acs_referencia} />
+        </dl>
+      </header>
+
+      <nav className="flex gap-1 border-b border-slate-200">
+        {ABAS.map((aba) => (
+          <NavLink
+            key={aba.rotulo}
+            to={aba.para}
+            end={aba.fim}
+            className={({ isActive }) =>
+              `-mb-px border-b-2 px-4 py-2 text-sm font-medium transition ${
+                isActive
+                  ? "border-teal-700 text-teal-800"
+                  : "border-transparent text-slate-600 hover:text-slate-900"
+              }`
+            }
+          >
+            {aba.rotulo}
+          </NavLink>
+        ))}
+      </nav>
+
+      <Outlet context={p} />
+    </div>
+  );
+}

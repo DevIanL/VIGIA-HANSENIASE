@@ -10,6 +10,7 @@ import type { ISessao } from "../types";
 const LINKS = [
   { para: "/", rotulo: "Dashboard", fim: true },
   { para: "/recepcao", rotulo: "Recepção", fim: false },
+  { para: "/pacientes", rotulo: "Pacientes", fim: false },
 ];
 
 export function Layout({

@@ -12,10 +12,14 @@ import type {
   IMonitoramentoContato,
   IPaginado,
   IPainelAlertas,
+  IAvaliacaoClinica,
+  ILesao,
   IPessoa,
   ISessao,
   ITriagem,
   IUnidadeSaude,
+  PayloadAvaliacaoClinica,
+  PayloadLesao,
   PayloadPessoa,
   PayloadTriagem,
   UUID,
@@ -89,3 +93,39 @@ export const atualizarTriagem = (
   id: UUID,
   dados: Partial<PayloadTriagem>,
 ): Promise<ITriagem> => api.atualizar<ITriagem>(`/triagens/${id}/`, dados);
+
+/* ------------------------------------------- Prontuário: avaliação e lesões */
+
+export const listarAvaliacoesClinicas = (
+  pessoa: UUID,
+): Promise<IPaginado<IAvaliacaoClinica>> =>
+  api.buscar<IPaginado<IAvaliacaoClinica>>(
+    comParametros("/avaliacoes-clinicas/", {
+      pessoa,
+      ordering: "-data_hora_avaliacao_clinica",
+    }),
+  );
+
+export const criarAvaliacaoClinica = (
+  dados: PayloadAvaliacaoClinica,
+): Promise<IAvaliacaoClinica> =>
+  api.criar<IAvaliacaoClinica>("/avaliacoes-clinicas/", dados);
+
+export const atualizarAvaliacaoClinica = (
+  id: UUID,
+  dados: Partial<PayloadAvaliacaoClinica>,
+): Promise<IAvaliacaoClinica> =>
+  api.atualizar<IAvaliacaoClinica>(`/avaliacoes-clinicas/${id}/`, dados);
+
+export const listarLesoes = (avaliacao: UUID): Promise<IPaginado<ILesao>> =>
+  api.buscar<IPaginado<ILesao>>(
+    comParametros("/lesoes/", { avaliacao_clinica: avaliacao }),
+  );
+
+export const criarLesao = (dados: PayloadLesao): Promise<ILesao> =>
+  api.criar<ILesao>("/lesoes/", dados);
+
+export const atualizarLesao = (id: UUID, dados: Partial<PayloadLesao>): Promise<ILesao> =>
+  api.atualizar<ILesao>(`/lesoes/${id}/`, dados);
+
+export const removerLesao = (id: UUID): Promise<void> => api.remover(`/lesoes/${id}/`);

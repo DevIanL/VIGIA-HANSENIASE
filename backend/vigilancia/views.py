@@ -134,6 +134,8 @@ class LesaoViewSet(viewsets.ModelViewSet[Lesao]):
         "avaliacao_clinica",
         "tipo_lesao",
         "cor_lesao",
+        "prurido",
+        "perda_pelos",
         "sensibilidade_termica",
         "sensibilidade_dolorosa",
         "sensibilidade_tatil",

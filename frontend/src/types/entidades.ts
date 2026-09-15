@@ -385,3 +385,8 @@ export interface IPainelAlertas {
  */
 export type PayloadPessoa = Omit<IPessoa, "id_pessoa" | "idade" | "unidade_nome">;
 export type PayloadTriagem = Omit<ITriagem, "id_triagem" | "pessoa_nome">;
+export type PayloadAvaliacaoClinica = Omit<
+  IAvaliacaoClinica,
+  "id_avaliacao_clinica" | "pessoa_nome" | "lesoes"
+>;
+export type PayloadLesao = Omit<ILesao, "id_lesao">;
