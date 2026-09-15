@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 
 import django_stubs_ext
+from celery.schedules import crontab
 from dotenv import load_dotenv
 
 # Genericos do Django (ModelAdmin[Model], QuerySet[Model]) nao sao subscritiveis em
@@ -155,6 +156,15 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = "America/Sao_Paulo"
+
+CELERY_BEAT_SCHEDULE = {
+    "verificar-atrasos-pqt": {
+        "task": "vigilancia.tasks.verificar_atrasos_pqt",
+        # Todo dia as 6h, antes de o ambulatorio abrir: a equipe encontra a lista
+        # de busca ativa pronta quando chega para o turno da manha.
+        "schedule": crontab(hour=6, minute=0),
+    },
+}
 
 
 # --- Internacionalizacao ---------------------------------------------------
