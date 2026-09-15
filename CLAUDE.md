@@ -95,6 +95,9 @@ VIGIA-HANSENIASE/
   (N801) — com **`Meta.db_table` fixando o nome físico do dicionário** (`unidade_saude`,
   `confirmacao_diagnostico`). O banco fica idêntico ao dicionário; o Python fica idiomático.
 - **Nomes de campo idênticos ao dicionário**, incluindo as PKs (`id_pessoa`, `id_unidade`, …).
+- **Chaves estrangeiras:** o atributo Python leva o nome da entidade (`unidade`) com
+  `db_column="id_unidade"`. A coluna no banco fica idêntica ao dicionário e o Python fica
+  idiomático: `pessoa.unidade` é o objeto e `pessoa.unidade_id` é o UUID.
 - **Domínios fechados são `models.TextChoices`**, nunca string livre: `status_geral`, `desfecho`,
   `forma_clinica`, `classificacao_operacional`, `tipo_alta`, etc.
 - **`on_delete`:** `PROTECT` em toda FK que aponta para `Pessoa`, `UnidadeSaude` e

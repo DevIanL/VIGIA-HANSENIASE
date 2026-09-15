@@ -7,7 +7,7 @@ Este documento guia a construção do software. A Inteligência Artificial deve 
 ## FASE 1: Fundação do Banco de Dados (Django Models)
 > **Objetivo:** Traduzir o Dicionário de Dados em código Python fortemente tipado[cite: 13].
 
-- [ ] **Tarefa 1.1: Entidades Base**
+- [x] **Tarefa 1.1: Entidades Base**
   - **Ação:** Criar os models `Unidade_Saude` e `Pessoa` no arquivo `models.py`[cite: 11, 13].
   - **Requisito:** A chave primária deve ser UUID ou BIGSERIAL. `Pessoa` deve ter uma Foreign Key (FK) obrigatória para `Unidade_Saude`[cite: 11, 13].
   - **Verificação:** Executar `ruff check .` e `mypy .`. O comando `python manage.py makemigrations` não deve apontar erros.
