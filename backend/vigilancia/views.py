@@ -26,6 +26,21 @@ from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
+from vigilancia.ans import (
+    ACHADOS_GRAU_2_MAO,
+    ACHADOS_GRAU_2_OLHO,
+    ACHADOS_GRAU_2_PE,
+    FORCA_NORMAL,
+    LIMIAR_NORMAL_MAO,
+    LIMIAR_NORMAL_PE,
+    MONOFILAMENTOS,
+    MUSCULOS_MAO,
+    MUSCULOS_PE,
+    NERVOS,
+    PONTOS_MAO,
+    PONTOS_PE,
+    ficha_em_branco,
+)
 from vigilancia.models import (
     AcompanhamentoPosAlta,
     AtendimentoMultidisciplinar,
@@ -373,5 +388,37 @@ class AlertasPQTView(APIView):
                 "gerado_em": timezone.localdate().isoformat(),
                 "resumo": resumo,
                 "alertas": alertas,
+            }
+        )
+
+
+class EstruturaANSView(APIView):
+    """Desenho da Avaliação Neurológica Simplificada, servido pelo backend.
+
+    O formulário do frontend é montado a partir daqui — nervos, músculos, pontos de
+    monofilamento, achados de inspeção e a ficha em branco vêm todos de
+    `vigilancia/ans.py`, que é o mesmo módulo que calcula o GIF.
+
+    Sem isso, a tela e o cálculo seriam duas listas mantidas à mão em linguagens
+    diferentes: bastaria alguém acrescentar um achado num lado para o outro passar a
+    ignorá-lo em silêncio.
+    """
+
+    def get(self, request: Request) -> Response:
+        return Response(
+            {
+                "nervos": list(NERVOS),
+                "musculos_mao": list(MUSCULOS_MAO),
+                "musculos_pe": list(MUSCULOS_PE),
+                "pontos_mao": list(PONTOS_MAO),
+                "pontos_pe": list(PONTOS_PE),
+                "monofilamentos": list(MONOFILAMENTOS),
+                "achados_mao": list(ACHADOS_GRAU_2_MAO),
+                "achados_pe": list(ACHADOS_GRAU_2_PE),
+                "achados_olho": list(ACHADOS_GRAU_2_OLHO),
+                "forca_normal": FORCA_NORMAL,
+                "limiar_normal_mao": LIMIAR_NORMAL_MAO,
+                "limiar_normal_pe": LIMIAR_NORMAL_PE,
+                "ficha_em_branco": ficha_em_branco(),
             }
         )

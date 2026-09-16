@@ -13,12 +13,15 @@ import type {
   IPaginado,
   IPainelAlertas,
   IAvaliacaoClinica,
+  IAvaliacaoNeurologica,
+  IEstruturaANS,
   ILesao,
   IPessoa,
   ISessao,
   ITriagem,
   IUnidadeSaude,
   PayloadAvaliacaoClinica,
+  PayloadAvaliacaoNeurologica,
   PayloadLesao,
   PayloadPessoa,
   PayloadTriagem,
@@ -129,3 +132,35 @@ export const atualizarLesao = (id: UUID, dados: Partial<PayloadLesao>): Promise<
   api.atualizar<ILesao>(`/lesoes/${id}/`, dados);
 
 export const removerLesao = (id: UUID): Promise<void> => api.remover(`/lesoes/${id}/`);
+
+/* ------------------------------------ Avaliação Neurológica Simplificada (ANS) */
+
+/**
+ * Desenho da ficha, servido pelo mesmo módulo que calcula o GIF.
+ *
+ * O formulário é montado a partir daqui em vez de repetir as listas de nervos,
+ * músculos e pontos em TypeScript — é o que impede a tela e o cálculo de divergirem.
+ */
+export const obterEstruturaANS = (): Promise<IEstruturaANS> =>
+  api.buscar<IEstruturaANS>("/ans/estrutura/");
+
+export const listarAvaliacoesNeurologicas = (
+  pessoa: UUID,
+): Promise<IPaginado<IAvaliacaoNeurologica>> =>
+  api.buscar<IPaginado<IAvaliacaoNeurologica>>(
+    comParametros("/avaliacoes-neurologicas/", {
+      pessoa,
+      ordering: "-data_hora_avaliacao_neurologica",
+    }),
+  );
+
+export const criarAvaliacaoNeurologica = (
+  dados: PayloadAvaliacaoNeurologica,
+): Promise<IAvaliacaoNeurologica> =>
+  api.criar<IAvaliacaoNeurologica>("/avaliacoes-neurologicas/", dados);
+
+export const atualizarAvaliacaoNeurologica = (
+  id: UUID,
+  dados: Partial<PayloadAvaliacaoNeurologica>,
+): Promise<IAvaliacaoNeurologica> =>
+  api.atualizar<IAvaliacaoNeurologica>(`/avaliacoes-neurologicas/${id}/`, dados);

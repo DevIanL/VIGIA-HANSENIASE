@@ -81,5 +81,6 @@ router.register(
 urlpatterns = [
     path("sessao/", views.SessaoView.as_view(), name="sessao"),
     path("alertas/pqt/", views.AlertasPQTView.as_view(), name="alertas-pqt"),
+    path("ans/estrutura/", views.EstruturaANSView.as_view(), name="ans-estrutura"),
     *router.urls,
 ]

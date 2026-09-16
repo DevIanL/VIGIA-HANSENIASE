@@ -202,6 +202,12 @@ campo é **calculado e somente leitura** — o profissional marca os achados, nu
 | Mãos | sensibilidade palmar diminuída ou ausente | garra, reabsorção, mão caída, lesão trófica ou traumática |
 | Pés | sensibilidade plantar diminuída ou ausente | garra, reabsorção, pé caído, contratura do tornozelo, lesão trófica |
 
+**Onde isso vive.** `vigilancia/ans.py` define a estrutura dos quatro mapas JSONB **e**
+calcula o GIF. O grau é derivado no `save()` de `AvaliacaoNeurologica` e os quatro campos são
+`read_only` no serializer — a API recusa um grau enviado pelo cliente e regrava o calculado.
+O formulário do frontend é montado a partir de `GET /api/ans/estrutura/`, servido pelo mesmo
+módulo: tela e cálculo não podem divergir porque não são duas listas.
+
 **Nervos palpados (do minimundo):** Radial, Ulnar, Mediano, Tibial e Fibular — bilateral.
 
 **Monofilamentos (Semmes-Weinstein, malha do formulário oficial):** 11 pontos por mão
@@ -217,5 +223,6 @@ Anotadas para não serem inventadas. Perguntar quando a tarefa correspondente ch
 
 | Pendência | Onde importa |
 |---|---|
+| Limiar de normalidade dos monofilamentos — adotei **verde** para a mão e **azul** para o pé (`LIMIAR_NORMAL_MAO` / `LIMIAR_NORMAL_PE` em `ans.py`). É o único ponto que a tabela de critérios do MS não fixa numericamente | cálculo do GIF |
 | Esquema terapêutico: PQT-U (esquema único atual) ou PQT clássico PB/MB, e a lista de tipos de cartela | Tarefas 1.4 e 4.6 |
 | Validade da validação de planejamento familiar — adotei **mês-calendário** (`mes_referencia` normalizado para o dia 1). As datas do exame e da aplicação ficam gravadas, então migrar para 30 dias corridos é só trocar a consulta | Tarefa 4.6 |

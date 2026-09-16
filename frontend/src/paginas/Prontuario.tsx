@@ -17,7 +17,10 @@ import { obterPessoa } from "../api/recursos";
 import { formatarData } from "../formato";
 import { RotuloSexo, RotuloStatusGeral } from "../types";
 
-const ABAS = [{ para: ".", rotulo: "Avaliação clínica", fim: true }];
+const ABAS = [
+  { para: ".", rotulo: "Avaliação clínica", fim: true },
+  { para: "neurologica", rotulo: "Neurológica (ANS)", fim: false },
+];
 
 function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (

@@ -170,6 +170,14 @@ class AvaliacaoNeurologicaSerializer(serializers.ModelSerializer[AvaliacaoNeurol
             "pessoa",
             "pessoa_nome",
         )
+        # Derivados dos mapas em AvaliacaoNeurologica.save(); enviar pela API seria
+        # abrir caminho para o grau divergir dos achados.
+        read_only_fields = (
+            "grau_incapacidade_olhos",
+            "grau_incapacidade_maos",
+            "grau_incapacidade_pes",
+            "grau_incapacidade_maior",
+        )
 
 
 class InvestigacaoLaboratorialSerializer(serializers.ModelSerializer[InvestigacaoLaboratorial]):

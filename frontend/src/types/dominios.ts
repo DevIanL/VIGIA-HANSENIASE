@@ -526,3 +526,104 @@ export const RotuloSituacaoAlerta: Record<SituacaoAlerta, string> = {
   AMARELO: "Retorno se aproximando",
   VERMELHO: "Faltou — risco de abandono",
 };
+
+/* ------------------------------------------ Avaliação Neurológica Simplificada */
+
+/**
+ * Escala Semmes-Weinstein, do filamento mais leve ao mais pesado.
+ *
+ * A ordem importa: é ela que define "pior que o limiar normal" no cálculo do GIF.
+ * Espelha `MONOFILAMENTOS` em `vigilancia/ans.py`.
+ */
+export const Monofilamento = {
+  VERDE: "VERDE",
+  AZUL: "AZUL",
+  VIOLETA: "VIOLETA",
+  VERMELHO: "VERMELHO",
+  LARANJA: "LARANJA",
+  ROSA: "ROSA",
+  PRETO: "PRETO",
+} as const;
+export type Monofilamento = (typeof Monofilamento)[keyof typeof Monofilamento];
+
+export const RotuloMonofilamento: Record<Monofilamento, string> = {
+  VERDE: "Verde — 0,05 g (normal)",
+  AZUL: "Azul — 0,2 g (diminuída)",
+  VIOLETA: "Violeta — 2 g (proteção diminuída)",
+  VERMELHO: "Vermelho — 4 g (perda da proteção)",
+  LARANJA: "Laranja — 10 g (perda de discriminação)",
+  ROSA: "Rosa — 300 g (perda total)",
+  PRETO: "Preto — não sente nenhum filamento",
+};
+
+/** Cor de exibição de cada filamento, para o mapa de pontos. */
+export const CorDoMonofilamento: Record<Monofilamento, string> = {
+  VERDE: "#16a34a",
+  AZUL: "#2563eb",
+  VIOLETA: "#7c3aed",
+  VERMELHO: "#dc2626",
+  LARANJA: "#ea580c",
+  ROSA: "#db2777",
+  PRETO: "#0f172a",
+};
+
+export const AcuidadeVisual = {
+  NORMAL: "NORMAL",
+  MENOR_0_1: "MENOR_0_1",
+  NAO_CONTA_DEDOS: "NAO_CONTA_DEDOS",
+} as const;
+export type AcuidadeVisual = (typeof AcuidadeVisual)[keyof typeof AcuidadeVisual];
+
+export const RotuloAcuidadeVisual: Record<AcuidadeVisual, string> = {
+  NORMAL: "Normal",
+  MENOR_0_1: "Menor que 0,1",
+  NAO_CONTA_DEDOS: "Não conta dedos a 6 m",
+};
+
+/** Escala de força muscular de 0 a 5. */
+export const RotuloForcaMuscular: Record<number, string> = {
+  5: "5 — força normal",
+  4: "4 — vence resistência parcial",
+  3: "3 — vence a gravidade",
+  2: "2 — move sem vencer a gravidade",
+  1: "1 — esboço de contração",
+  0: "0 — paralisia",
+};
+
+/**
+ * Rótulos das chaves que o backend envia em `/api/ans/estrutura/`.
+ *
+ * As chaves são a fonte da verdade e vêm de `vigilancia/ans.py`; aqui só damos nome
+ * de gente a elas. Chave sem rótulo cai no próprio nome, então acrescentar um achado
+ * no backend não quebra a tela — apenas aparece sem tradução até ser nomeada.
+ */
+export const RotuloItemANS: Record<string, string> = {
+  // Nervos
+  radial: "Radial",
+  ulnar: "Ulnar",
+  mediano: "Mediano",
+  tibial: "Tibial posterior",
+  fibular: "Fibular comum",
+  // Músculos
+  abdutor_minimo: "Abdutor do dedo mínimo (ulnar)",
+  abdutor_polegar: "Abdutor curto do polegar (mediano)",
+  extensores_punho: "Extensores do punho (radial)",
+  tibial_anterior: "Tibial anterior (fibular)",
+  extensor_halux: "Extensor longo do hálux",
+  // Achados de inspeção
+  garra: "Garra",
+  reabsorcao: "Reabsorção",
+  mao_caida: "Mão caída",
+  pe_caido: "Pé caído",
+  contratura_tornozelo: "Contratura do tornozelo",
+  lesao_trofica: "Lesão trófica",
+  lesao_traumatica: "Lesão traumática",
+  lagoftalmo: "Lagoftalmo",
+  ectropio: "Ectrópio",
+  triquiase: "Triquíase",
+  opacidade_corneana_central: "Opacidade corneana central",
+};
+
+export function rotuloANS(chave: string): string {
+  return RotuloItemANS[chave] ?? chave;
+}

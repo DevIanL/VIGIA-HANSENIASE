@@ -17,6 +17,8 @@ from django.core.validators import MaxValueValidator, MinValueValidator, RegexVa
 from django.db import models
 from django.utils import timezone
 
+from vigilancia.ans import calcular_gif
+
 
 class UnidadeSaude(models.Model):
     """Ambulatório especializado ou UBS de referência do paciente.
@@ -482,6 +484,30 @@ class AvaliacaoNeurologica(models.Model):
         data = self.data_hora_avaliacao_neurologica
         momento = self.get_momento_avaliacao_display()
         return f"ANS ({momento}) de {self.pessoa.nome_completo} em {data:%d/%m/%Y}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Recalcula o GIF a partir dos mapas antes de gravar.
+
+        O grau nunca e digitado: derivar no save e o que impede uma ficha cheia de
+        achados conviver com um grau 0 posto por engano. Ver `vigilancia/ans.py`.
+        """
+        graus = calcular_gif(
+            self.mapa_rosto_olhos,
+            self.mapa_forca_motora,
+            self.mapa_sensibilidade_monofilamentos,
+        )
+        self.grau_incapacidade_olhos = graus.olhos
+        self.grau_incapacidade_maos = graus.maos
+        self.grau_incapacidade_pes = graus.pes
+        self.grau_incapacidade_maior = graus.maior
+        if "update_fields" in kwargs and kwargs["update_fields"] is not None:
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | {
+                "grau_incapacidade_olhos",
+                "grau_incapacidade_maos",
+                "grau_incapacidade_pes",
+                "grau_incapacidade_maior",
+            }
+        super().save(*args, **kwargs)
 
 
 class InvestigacaoLaboratorial(models.Model):
