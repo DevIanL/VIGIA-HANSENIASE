@@ -7,7 +7,16 @@ transporte, não é lugar de decidir o rumo clínico de uma pessoa.
 
 from __future__ import annotations
 
-from vigilancia.models import AtendimentoTriagem, ConfirmacaoDiagnostico, Pessoa
+from datetime import date
+
+from vigilancia.models import (
+    AtendimentoTriagem,
+    ConfirmacaoDiagnostico,
+    MonitoramentoContato,
+    Pessoa,
+    PossuiContato,
+    ReacaoHansenica,
+)
 
 #: Situações em que a triagem ainda pode decidir o rumo da pessoa.
 #:
@@ -117,3 +126,71 @@ def aplicar_situacao_do_tratamento(pessoa: Pessoa) -> bool:
     pessoa.status_geral = novo_status
     pessoa.save(update_fields=["status_geral"])
     return True
+
+
+#: Janela que separa reação de recidiva, conforme a Fase 5 do minimundo.
+ANOS_ATE_RECIDIVA: int = 5
+
+
+def aplicar_resultado_teste_rapido(vinculo: PossuiContato) -> bool:
+    """Coloca o contato em monitoramento preventivo quando o teste é reagente.
+
+    **Reagente não faz paciente.** O minimundo é explícito: o teste rápido reagente
+    coloca o contato em vigilância contínua, e só o sintoma clínico o converte em
+    paciente ativo. Tratar reagente como doente encheria a coorte de tratamento com
+    gente sem doença — e tiraria da equipe a capacidade de enxergar quem realmente
+    adoeceu.
+    """
+    contato = vinculo.contato
+    if vinculo.resultado_teste_rapido != PossuiContato.ResultadoTesteRapido.REAGENTE:
+        return False
+    if contato.status_geral != Pessoa.StatusGeral.SUSPEITO:
+        # Quem já é paciente, já teve alta ou já está monitorado não retrocede.
+        return False
+
+    contato.status_geral = Pessoa.StatusGeral.MONITORAMENTO
+    contato.save(update_fields=["status_geral"])
+    return True
+
+
+def converter_contato_com_sintomas(monitoramento: MonitoramentoContato) -> bool:
+    """Devolve à triagem o contato que passou a apresentar sintomas.
+
+    Este é o único caminho de conversão: o contato monitorado vira `SUSPEITO` e entra
+    na fila de investigação como qualquer outro. O diagnóstico continua sendo decidido
+    na avaliação clínica, não aqui.
+    """
+    pessoa = monitoramento.pessoa
+    if not monitoramento.apresentou_sintomas:
+        return False
+    if pessoa.status_geral != Pessoa.StatusGeral.MONITORAMENTO:
+        return False
+
+    pessoa.status_geral = Pessoa.StatusGeral.SUSPEITO
+    pessoa.save(update_fields=["status_geral"])
+    return True
+
+
+def classificar_reacao(pessoa: Pessoa, data_inicio: date) -> str:
+    """Distingue Tratamento de Reação de Recidiva pela distância até a alta.
+
+    Sintomas em até 5 anos após a cura são reação ao tratamento já feito; depois
+    disso, a hipótese é de doença nova, que exige notificação SINAN própria. Sem alta
+    anterior — paciente ainda em tratamento — é reação, não recidiva.
+    """
+    ultima_alta = (
+        pessoa.confirmacoes_diagnostico.filter(
+            data_alta__isnull=False,
+            tipo_alta=ConfirmacaoDiagnostico.TipoAlta.CURA,
+        )
+        .order_by("-data_alta")
+        .values_list("data_alta", flat=True)
+        .first()
+    )
+    if ultima_alta is None:
+        return ReacaoHansenica.Classificacao.TRATAMENTO_REACAO
+
+    limite = ultima_alta.replace(year=ultima_alta.year + ANOS_ATE_RECIDIVA)
+    if data_inicio <= limite:
+        return ReacaoHansenica.Classificacao.TRATAMENTO_REACAO
+    return ReacaoHansenica.Classificacao.RECIDIVA

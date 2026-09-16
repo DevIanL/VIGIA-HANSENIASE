@@ -89,7 +89,7 @@ Este documento guia a construção do software. A Inteligência Artificial deve 
   - **Requisito Crítico (Bloqueio de Planejamento Familiar):** Se a paciente for mulher em idade fértil (< 55 anos) em uso de medicamentos teratogênicos (Reações Tipo 2), a tela deve **bloquear a dispensação** caso a enfermagem não tenha validado no mês o teste Beta hCG negativo e a aplicação do anticoncepcional injetável (contornando a falha física em que o paciente pulava a etapa da enfermagem)[cite: 9, 10, 14, 15].
   - **Verificação:** Testar a liberação e o bloqueio automático de segurança na interface[cite: 9, 15].
 
-- [ ] **Tarefa 4.7: Tela - Vigilância Epidemiológica, Árvore de Contatos e Controle de Longo Prazo**
+- [x] **Tarefa 4.7: Tela - Vigilância Epidemiológica, Árvore de Contatos e Controle de Longo Prazo**
   - **Ação:** Desenvolver os módulos de:
     - *Árvore de Contatos:* Listagem de coabitantes, registro de vacinação BCG e Testes Rápidos (com conversão automática para paciente ativo em caso de sintomas positivos)[cite: 9, 15].
     - *Controle Quinquenal (5 Anos):* Módulo de acompanhamento anual pós-cura para detecção de falência terapêutica em baciloscopias positivas[cite: 9, 15].

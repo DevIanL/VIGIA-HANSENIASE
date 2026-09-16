@@ -551,3 +551,27 @@ export type PayloadValidacaoPlanejamentoFamiliar = Omit<
   IValidacaoPlanejamentoFamiliar,
   "id_validacao" | "pessoa_nome" | "profissional_nome" | "libera_dispensacao"
 >;
+
+/* ------------------------------------------------- Vigilância de longo prazo */
+
+export type PayloadVinculoContato = Omit<
+  IVinculoContato,
+  "id_possui_contato" | "paciente_indice_nome" | "contato_nome"
+>;
+export type PayloadMonitoramentoContato = Omit<
+  IMonitoramentoContato,
+  "id_monitoramento" | "pessoa_nome"
+>;
+/** `classificacao` sai do payload: é derivada no backend pela distância até a cura. */
+export type PayloadReacaoHansenica = Omit<
+  IReacaoHansenica,
+  | "id_reacao"
+  | "pessoa_nome"
+  | "classificacao"
+  | "esta_ativa"
+  | "usa_medicamento_teratogenico"
+>;
+export type PayloadAcompanhamentoPosAlta = Omit<
+  IAcompanhamentoPosAlta,
+  "id_acompanhamento" | "paciente_nome"
+>;

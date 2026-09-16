@@ -69,7 +69,12 @@ from vigilancia.multidisciplinar import (
 from vigilancia.multidisciplinar import (
     ficha_em_branco as ficha_da_especialidade_em_branco,
 )
-from vigilancia.regras import aplicar_desfecho_triagem, aplicar_situacao_do_tratamento
+from vigilancia.regras import (
+    aplicar_desfecho_triagem,
+    aplicar_resultado_teste_rapido,
+    aplicar_situacao_do_tratamento,
+    converter_contato_com_sintomas,
+)
 from vigilancia.serializers import (
     AcompanhamentoPosAltaSerializer,
     AtendimentoMultidisciplinarSerializer,
@@ -266,6 +271,12 @@ class MonitoramentoContatoViewSet(viewsets.ModelViewSet[MonitoramentoContato]):
     search_fields = ("pessoa__nome_completo",)
     ordering_fields = ("data_avaliacao", "mes_acompanhamento")
 
+    def perform_create(self, serializer: BaseSerializer[MonitoramentoContato]) -> None:
+        converter_contato_com_sintomas(serializer.save())
+
+    def perform_update(self, serializer: BaseSerializer[MonitoramentoContato]) -> None:
+        converter_contato_com_sintomas(serializer.save())
+
 
 class PossuiContatoViewSet(viewsets.ModelViewSet[PossuiContato]):
     """Árvore de contatos. `?paciente_indice=<uuid>` devolve a casa de um paciente."""
@@ -281,6 +292,12 @@ class PossuiContatoViewSet(viewsets.ModelViewSet[PossuiContato]):
         "desfecho_conduta",
     )
     search_fields = ("contato__nome_completo", "paciente_indice__nome_completo")
+
+    def perform_create(self, serializer: BaseSerializer[PossuiContato]) -> None:
+        aplicar_resultado_teste_rapido(serializer.save())
+
+    def perform_update(self, serializer: BaseSerializer[PossuiContato]) -> None:
+        aplicar_resultado_teste_rapido(serializer.save())
 
 
 class ValidacaoPlanejamentoFamiliarViewSet(

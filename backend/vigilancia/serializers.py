@@ -385,6 +385,8 @@ class ReacaoHansenicaSerializer(serializers.ModelSerializer[ReacaoHansenica]):
             "pessoa_nome",
             "confirmacao",
         )
+        # Derivada em ReacaoHansenica.save() pela distancia ate a ultima cura.
+        read_only_fields = ("classificacao",)
 
 
 class AcompanhamentoPosAltaSerializer(serializers.ModelSerializer[AcompanhamentoPosAlta]):

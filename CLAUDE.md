@@ -207,6 +207,10 @@ Estas não podem ser simplificadas, adiadas nem "otimizadas" em nenhuma sessão.
    acaso, deixando um paciente em recidiva marcado como pós-alta.
 5. **Reação vs. recidiva.** Sintomas até 5 anos após a alta = Tratamento de Reação. Depois de
    5 anos = Recidiva, que gera **nova notificação SINAN**.
+   Derivada em `regras.py::classificar_reacao` e gravada no `save()` de `ReacaoHansenica`;
+   `classificacao` é `read_only` na API. A conversão do contato vive em
+   `aplicar_resultado_teste_rapido` (reagente → `MONITORAMENTO`) e
+   `converter_contato_com_sintomas` (sintoma → `SUSPEITO`). Reagente **nunca** vira paciente.
 6. **GIF é calculado, nunca digitado.** O Grau de Incapacidade Física (0, 1 ou 2) sai
    matematicamente da Avaliação Neurológica Simplificada, e `grau_incapacidade_maior` é o maior
    valor entre olhos, mãos e pés.

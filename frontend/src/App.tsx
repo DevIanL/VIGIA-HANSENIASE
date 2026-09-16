@@ -20,6 +20,7 @@ import { AbaAvaliacaoClinica } from "./paginas/prontuario/AbaAvaliacaoClinica";
 import { AbaDiagnostico } from "./paginas/prontuario/AbaDiagnostico";
 import { AbaMultidisciplinar } from "./paginas/prontuario/AbaMultidisciplinar";
 import { AbaNeurologica } from "./paginas/prontuario/AbaNeurologica";
+import { AbaVigilancia } from "./paginas/prontuario/AbaVigilancia";
 import { Recepcao } from "./paginas/Recepcao";
 import { TriagemEdicao } from "./paginas/TriagemEdicao";
 import { TriagemNova } from "./paginas/TriagemNova";
@@ -83,6 +84,7 @@ export default function App() {
             <Route path="neurologica" element={<AbaNeurologica />} />
             <Route path="diagnostico" element={<AbaDiagnostico />} />
             <Route path="multidisciplinar" element={<AbaMultidisciplinar />} />
+            <Route path="vigilancia" element={<AbaVigilancia />} />
           </Route>
           <Route
             path="*"

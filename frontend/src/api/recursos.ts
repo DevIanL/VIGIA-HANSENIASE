@@ -12,6 +12,7 @@ import type {
   IMonitoramentoContato,
   IPaginado,
   IPainelAlertas,
+  IAcompanhamentoPosAlta,
   IAtendimentoMultidisciplinar,
   IAvaliacaoClinica,
   IAvaliacaoNeurologica,
@@ -21,20 +22,26 @@ import type {
   IEstruturaMultidisciplinar,
   ILesao,
   IPessoa,
+  IReacaoHansenica,
   IRegistroDose,
   ISessao,
   IValidacaoPlanejamentoFamiliar,
+  IVinculoContato,
   ITriagem,
   IUnidadeSaude,
+  PayloadAcompanhamentoPosAlta,
   PayloadAtendimentoMultidisciplinar,
   PayloadAvaliacaoClinica,
   PayloadAvaliacaoNeurologica,
   PayloadConfirmacaoDiagnostico,
   PayloadLesao,
+  PayloadMonitoramentoContato,
   PayloadPessoa,
   PayloadRegistroDose,
+  PayloadReacaoHansenica,
   PayloadTriagem,
   PayloadValidacaoPlanejamentoFamiliar,
+  PayloadVinculoContato,
   UUID,
 } from "../types";
 
@@ -266,3 +273,64 @@ export const atualizarValidacaoPlanejamento = (
     `/validacoes-planejamento-familiar/${id}/`,
     dados,
   );
+
+/* ------------------------------------------------- Vigilância de longo prazo */
+
+/** Árvore de contatos de um paciente índice. */
+export const listarContatos = (
+  pacienteIndice: UUID,
+): Promise<IPaginado<IVinculoContato>> =>
+  api.buscar<IPaginado<IVinculoContato>>(
+    comParametros("/contatos/", { paciente_indice: pacienteIndice }),
+  );
+
+export const criarVinculoContato = (
+  dados: PayloadVinculoContato,
+): Promise<IVinculoContato> => api.criar<IVinculoContato>("/contatos/", dados);
+
+export const atualizarVinculoContato = (
+  id: UUID,
+  dados: Partial<PayloadVinculoContato>,
+): Promise<IVinculoContato> => api.atualizar<IVinculoContato>(`/contatos/${id}/`, dados);
+
+export const listarMonitoramentos = (
+  pessoa: UUID,
+): Promise<IPaginado<IMonitoramentoContato>> =>
+  api.buscar<IPaginado<IMonitoramentoContato>>(
+    comParametros("/monitoramentos-contato/", { pessoa, ordering: "mes_acompanhamento" }),
+  );
+
+export const registrarMonitoramento = (
+  dados: PayloadMonitoramentoContato,
+): Promise<IMonitoramentoContato> =>
+  api.criar<IMonitoramentoContato>("/monitoramentos-contato/", dados);
+
+export const listarReacoes = (pessoa: UUID): Promise<IPaginado<IReacaoHansenica>> =>
+  api.buscar<IPaginado<IReacaoHansenica>>(
+    comParametros("/reacoes-hansenicas/", { pessoa, ordering: "-data_inicio" }),
+  );
+
+export const registrarReacao = (
+  dados: PayloadReacaoHansenica,
+): Promise<IReacaoHansenica> => api.criar<IReacaoHansenica>("/reacoes-hansenicas/", dados);
+
+export const atualizarReacao = (
+  id: UUID,
+  dados: Partial<PayloadReacaoHansenica>,
+): Promise<IReacaoHansenica> =>
+  api.atualizar<IReacaoHansenica>(`/reacoes-hansenicas/${id}/`, dados);
+
+export const listarAcompanhamentosPosAlta = (
+  confirmacao: UUID,
+): Promise<IPaginado<IAcompanhamentoPosAlta>> =>
+  api.buscar<IPaginado<IAcompanhamentoPosAlta>>(
+    comParametros("/acompanhamentos-pos-alta/", {
+      confirmacao,
+      ordering: "ano_acompanhamento",
+    }),
+  );
+
+export const registrarAcompanhamentoPosAlta = (
+  dados: PayloadAcompanhamentoPosAlta,
+): Promise<IAcompanhamentoPosAlta> =>
+  api.criar<IAcompanhamentoPosAlta>("/acompanhamentos-pos-alta/", dados);

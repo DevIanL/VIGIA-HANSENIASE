@@ -22,6 +22,7 @@ const ABAS = [
   { para: "neurologica", rotulo: "Neurológica (ANS)", fim: false },
   { para: "diagnostico", rotulo: "Diagnóstico (SINAN)", fim: false },
   { para: "multidisciplinar", rotulo: "Multidisciplinar", fim: false },
+  { para: "vigilancia", rotulo: "Vigilância", fim: false },
 ];
 
 function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {

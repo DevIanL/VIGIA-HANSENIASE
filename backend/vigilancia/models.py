@@ -1052,6 +1052,18 @@ class ReacaoHansenica(models.Model):
     def __str__(self) -> str:
         return f"{self.get_tipo_reacao_display()} - {self.pessoa.nome_completo}"
 
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Classifica reacao ou recidiva pela distancia ate a ultima cura.
+
+        Derivada e nao digitada: a distincao decide se o caso gera notificacao SINAN
+        nova, e um valor escolhido a mao poderia contradizer as datas da propria ficha.
+        Ver `vigilancia/regras.py::classificar_reacao`.
+        """
+        from vigilancia.regras import classificar_reacao
+
+        self.classificacao = classificar_reacao(self.pessoa, self.data_inicio)
+        super().save(*args, **kwargs)
+
     @property
     def esta_ativa(self) -> bool:
         """Uma reação sem data de fim segue em tratamento."""
