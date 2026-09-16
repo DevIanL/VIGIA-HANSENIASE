@@ -18,3 +18,6 @@ frontend/.env
 .idea/
 .DS_Store
 Thumbs.db
+
+# Estado do agendador do Celery
+celerybeat-schedule*

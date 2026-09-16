@@ -180,6 +180,10 @@ Estas não podem ser simplificadas, adiadas nem "otimizadas" em nenhuma sessão.
    que a enfermagem tenha validado no mês corrente: Beta hCG **negativo** *e* aplicação do
    anticoncepcional injetável. Existe um desvio físico real no ambulatório em que o paciente sai do
    médico direto para a farmácia, pulando a enfermagem — o software existe para fechar essa porta.
+   A decisão vive em `vigilancia/farmacia.py::avaliar_dispensacao`, e a **recusa acontece no**
+   **`perform_create` de `RegistroDoseViewSet`** — não na tela. Bloquear só no frontend seria
+   encenação: uma requisição direta à API entregaria a cartela do mesmo jeito, e o desvio
+   físico teria apenas mudado de lugar. A tela sinaliza e explica; o backend impede.
 2. **Ciclo de 28 dias.** Retorno obrigatório a cada 28 dias para a PQT (6 doses PB, 12 doses
    MB), com dose supervisionada na clínica e o restante domiciliar. Limiares de cor definidos
    com a equipe: **amarelo a partir do dia 21** (retorno se aproximando — é a janela para

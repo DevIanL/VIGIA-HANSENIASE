@@ -520,3 +520,34 @@ export type PayloadAtendimentoMultidisciplinar = Omit<
   IAtendimentoMultidisciplinar,
   "id_atendimento" | "pessoa_nome" | "profissional_nome"
 >;
+
+/* ------------------------------------------------------ Farmácia protegida */
+
+/**
+ * Decisão do backend sobre entregar a PQT — `GET /api/farmacia/dispensacao/`.
+ *
+ * `aplica_regra` separa "a regra não alcança esta paciente" de "alcança e foi
+ * cumprida". A tela precisa dizer qual é qual, senão a equipe não entende por que às
+ * vezes aparece exigência e às vezes não.
+ *
+ * **Nunca reimplemente esta decisão no frontend.** Consultar é conveniência; a recusa
+ * de verdade acontece no POST de `/api/registros-doses/`.
+ */
+export interface IDecisaoDispensacao {
+  readonly paciente: string;
+  readonly idade: number;
+  readonly sexo: Sexo;
+  readonly liberado: boolean;
+  readonly aplica_regra: boolean;
+  readonly motivo: string;
+  readonly pendencias: string[];
+  readonly medicacoes_teratogenicas: string[];
+  readonly mes_referencia: DataISO;
+  readonly validacao_id: UUID | null;
+}
+
+export type PayloadRegistroDose = Omit<IRegistroDose, "id_registro_dose" | "paciente_nome">;
+export type PayloadValidacaoPlanejamentoFamiliar = Omit<
+  IValidacaoPlanejamentoFamiliar,
+  "id_validacao" | "pessoa_nome" | "profissional_nome" | "libera_dispensacao"
+>;

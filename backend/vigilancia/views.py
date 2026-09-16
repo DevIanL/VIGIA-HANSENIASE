@@ -16,11 +16,15 @@ O docstring de cada classe aparece como descrição na interface navegável do D
 
 from __future__ import annotations
 
+from datetime import date
+
 from django.contrib.auth import authenticate, login, logout
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import permissions, status, viewsets
+from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
@@ -41,6 +45,7 @@ from vigilancia.ans import (
     PONTOS_PE,
     ficha_em_branco,
 )
+from vigilancia.farmacia import avaliar_dispensacao
 from vigilancia.models import (
     AcompanhamentoPosAlta,
     AtendimentoMultidisciplinar,
@@ -224,6 +229,29 @@ class RegistroDoseViewSet(viewsets.ModelViewSet[RegistroDose]):
     )
     search_fields = ("confirmacao__pessoa__nome_completo",)
     ordering_fields = ("data_visita", "numero_dose")
+
+    def perform_create(self, serializer: BaseSerializer[RegistroDose]) -> None:
+        """Recusa a entrega quando o planejamento familiar nao esta validado.
+
+        Bloquear apenas na tela seria encenacao: uma requisicao direta a API entregaria
+        a cartela do mesmo jeito, e o desvio fisico que o sistema existe para conter
+        teria so mudado de lugar. Ver vigilancia/farmacia.py.
+        """
+        dados = serializer.validated_data
+        confirmacao = dados["confirmacao"]
+        decisao = avaliar_dispensacao(
+            confirmacao.pessoa, dados.get("data_visita") or timezone.localdate()
+        )
+        if not decisao.liberado:
+            raise ValidationError(
+                {
+                    "bloqueio_planejamento_familiar": decisao.motivo,
+                    "pendencias": decisao.pendencias,
+                    "medicacoes_teratogenicas": decisao.medicacoes_teratogenicas,
+                    "mes_referencia": decisao.mes_referencia,
+                }
+            )
+        serializer.save()
 
 
 class MonitoramentoContatoViewSet(viewsets.ModelViewSet[MonitoramentoContato]):
@@ -466,5 +494,41 @@ class EstruturaMultidisciplinarView(APIView):
                     especialidade: ficha_da_especialidade_em_branco(especialidade)
                     for especialidade in FICHAS
                 },
+            }
+        )
+
+
+class DispensacaoView(APIView):
+    """Decisao da farmacia sobre entregar a PQT a uma paciente neste mes.
+
+    A tela consulta antes de mostrar o formulario, mas nao depende disso para a
+    seguranca: a recusa de verdade acontece no POST de RegistroDose.
+    """
+
+    def get(self, request: Request) -> Response:
+        identificador = request.query_params.get("pessoa")
+        if not identificador:
+            raise ValidationError({"pessoa": ["Informe o identificador da paciente."]})
+        pessoa = get_object_or_404(Pessoa, pk=identificador)
+
+        mes = request.query_params.get("mes")
+        try:
+            competencia = date.fromisoformat(f"{mes}-01") if mes else timezone.localdate()
+        except ValueError:
+            raise ValidationError({"mes": ["Use o formato AAAA-MM."]}) from None
+
+        decisao = avaliar_dispensacao(pessoa, competencia)
+        return Response(
+            {
+                "paciente": pessoa.nome_completo,
+                "idade": pessoa.idade,
+                "sexo": pessoa.sexo,
+                "liberado": decisao.liberado,
+                "aplica_regra": decisao.aplica_regra,
+                "motivo": decisao.motivo,
+                "pendencias": decisao.pendencias,
+                "medicacoes_teratogenicas": decisao.medicacoes_teratogenicas,
+                "mes_referencia": decisao.mes_referencia,
+                "validacao_id": decisao.validacao_id,
             }
         )

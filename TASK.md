@@ -84,7 +84,7 @@ Este documento guia a construção do software. A Inteligência Artificial deve 
     - *Fisioterapia:* Reabilitação e prevenção de incapacidades[cite: 15].
   - **Verificação:** Garantir que o preenchimento ocorra dentro do prontuário unificado do mesmo paciente[cite: 15].
 
-- [ ] **Tarefa 4.6: Tela - Farmácia e Dispensação Protegida (Contenção da Falha Física)**
+- [x] **Tarefa 4.6: Tela - Farmácia e Dispensação Protegida (Contenção da Falha Física)**
   - **Ação:** Desenvolver a interface da farmácia para a entrega mensal da Poliquimioterapia (PQT) e controle de doses supervisionadas vs. domiciliares[cite: 9, 10].
   - **Requisito Crítico (Bloqueio de Planejamento Familiar):** Se a paciente for mulher em idade fértil (< 55 anos) em uso de medicamentos teratogênicos (Reações Tipo 2), a tela deve **bloquear a dispensação** caso a enfermagem não tenha validado no mês o teste Beta hCG negativo e a aplicação do anticoncepcional injetável (contornando a falha física em que o paciente pulava a etapa da enfermagem)[cite: 9, 10, 14, 15].
   - **Verificação:** Testar a liberação e o bloqueio automático de segurança na interface[cite: 9, 15].

@@ -16,11 +16,14 @@ import type {
   IAvaliacaoClinica,
   IAvaliacaoNeurologica,
   IConfirmacaoDiagnostico,
+  IDecisaoDispensacao,
   IEstruturaANS,
   IEstruturaMultidisciplinar,
   ILesao,
   IPessoa,
+  IRegistroDose,
   ISessao,
+  IValidacaoPlanejamentoFamiliar,
   ITriagem,
   IUnidadeSaude,
   PayloadAtendimentoMultidisciplinar,
@@ -29,7 +32,9 @@ import type {
   PayloadConfirmacaoDiagnostico,
   PayloadLesao,
   PayloadPessoa,
+  PayloadRegistroDose,
   PayloadTriagem,
+  PayloadValidacaoPlanejamentoFamiliar,
   UUID,
 } from "../types";
 
@@ -216,5 +221,48 @@ export const atualizarAtendimentoMultidisciplinar = (
 ): Promise<IAtendimentoMultidisciplinar> =>
   api.atualizar<IAtendimentoMultidisciplinar>(
     `/atendimentos-multidisciplinares/${id}/`,
+    dados,
+  );
+
+/* ------------------------------------------------------ Farmácia protegida */
+
+/** Consulta a decisão antes de mostrar o formulário. Ver `IDecisaoDispensacao`. */
+export const consultarDispensacao = (
+  pessoa: UUID,
+  mes?: string,
+): Promise<IDecisaoDispensacao> =>
+  api.buscar<IDecisaoDispensacao>(
+    comParametros("/farmacia/dispensacao/", { pessoa, mes }),
+  );
+
+export const listarDoses = (confirmacao: UUID): Promise<IPaginado<IRegistroDose>> =>
+  api.buscar<IPaginado<IRegistroDose>>(
+    comParametros("/registros-doses/", { confirmacao, ordering: "numero_dose" }),
+  );
+
+export const registrarDose = (dados: PayloadRegistroDose): Promise<IRegistroDose> =>
+  api.criar<IRegistroDose>("/registros-doses/", dados);
+
+export const listarValidacoesPlanejamento = (
+  pessoa: UUID,
+): Promise<IPaginado<IValidacaoPlanejamentoFamiliar>> =>
+  api.buscar<IPaginado<IValidacaoPlanejamentoFamiliar>>(
+    comParametros("/validacoes-planejamento-familiar/", {
+      pessoa,
+      ordering: "-mes_referencia",
+    }),
+  );
+
+export const registrarValidacaoPlanejamento = (
+  dados: PayloadValidacaoPlanejamentoFamiliar,
+): Promise<IValidacaoPlanejamentoFamiliar> =>
+  api.criar<IValidacaoPlanejamentoFamiliar>("/validacoes-planejamento-familiar/", dados);
+
+export const atualizarValidacaoPlanejamento = (
+  id: UUID,
+  dados: Partial<PayloadValidacaoPlanejamentoFamiliar>,
+): Promise<IValidacaoPlanejamentoFamiliar> =>
+  api.atualizar<IValidacaoPlanejamentoFamiliar>(
+    `/validacoes-planejamento-familiar/${id}/`,
     dados,
   );

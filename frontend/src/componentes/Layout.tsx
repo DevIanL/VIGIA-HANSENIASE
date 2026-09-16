@@ -11,6 +11,7 @@ const LINKS = [
   { para: "/", rotulo: "Dashboard", fim: true },
   { para: "/recepcao", rotulo: "Recepção", fim: false },
   { para: "/pacientes", rotulo: "Pacientes", fim: false },
+  { para: "/farmacia", rotulo: "Farmácia", fim: false },
 ];
 
 export function Layout({
