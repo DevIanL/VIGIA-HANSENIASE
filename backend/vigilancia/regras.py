@@ -7,7 +7,7 @@ transporte, não é lugar de decidir o rumo clínico de uma pessoa.
 
 from __future__ import annotations
 
-from vigilancia.models import AtendimentoTriagem, Pessoa
+from vigilancia.models import AtendimentoTriagem, ConfirmacaoDiagnostico, Pessoa
 
 #: Situações em que a triagem ainda pode decidir o rumo da pessoa.
 #:
@@ -42,6 +42,75 @@ def aplicar_desfecho_triagem(triagem: AtendimentoTriagem) -> bool:
         if triagem.desfecho == AtendimentoTriagem.Desfecho.DESCARTADO
         else Pessoa.StatusGeral.SUSPEITO
     )
+    if pessoa.status_geral == novo_status:
+        return False
+
+    pessoa.status_geral = novo_status
+    pessoa.save(update_fields=["status_geral"])
+    return True
+
+
+#: Para onde cada tipo de alta leva a situação da pessoa no ambulatório.
+#:
+#: `CURA` abre o controle quinquenal; `ERRO_DIAGNOSTICO` devolve a pessoa à condição
+#: de descartada. Os três últimos existem para a lista de pacientes dizer a verdade:
+#: alguém que faleceu não pode continuar aparecendo como "em tratamento".
+SITUACAO_POR_TIPO_DE_ALTA: dict[str, str] = {
+    ConfirmacaoDiagnostico.TipoAlta.CURA: Pessoa.StatusGeral.POS_ALTA,
+    ConfirmacaoDiagnostico.TipoAlta.ERRO_DIAGNOSTICO: Pessoa.StatusGeral.DESCARTADO,
+    ConfirmacaoDiagnostico.TipoAlta.ABANDONO: Pessoa.StatusGeral.ABANDONO,
+    ConfirmacaoDiagnostico.TipoAlta.OBITO: Pessoa.StatusGeral.OBITO,
+    ConfirmacaoDiagnostico.TipoAlta.TRANSFERENCIA: Pessoa.StatusGeral.TRANSFERIDO,
+}
+
+
+def situacao_do_tratamento(confirmacao: ConfirmacaoDiagnostico) -> str:
+    """Situação que uma confirmação implica para a pessoa."""
+    if confirmacao.data_alta is None:
+        return Pessoa.StatusGeral.EM_TRATAMENTO
+    return SITUACAO_POR_TIPO_DE_ALTA.get(
+        confirmacao.tipo_alta, Pessoa.StatusGeral.POS_ALTA
+    )
+
+
+def confirmacao_que_define_a_situacao(pessoa: Pessoa) -> ConfirmacaoDiagnostico | None:
+    """Qual das fichas da pessoa manda na situação atual dela.
+
+    **Tratamento em curso sempre vence.** Uma pessoa acumula notificações ao longo da
+    vida — quem teve recidiva carrega a ficha antiga encerrada e a nova aberta — e o
+    que descreve a situação de hoje é a que ainda está aberta, não a mais recente por
+    data.
+
+    A primeira versão desta função ordenava por `-data_notificacao, -id_confirmacao`.
+    Parecia razoável e estava errada: duas notificações no mesmo dia caem no desempate
+    por UUID, que não tem ordem cronológica nenhuma. Na prática a ficha antiga vencia
+    e o paciente em recidiva continuava marcado como pós-alta.
+
+    Entre fichas todas encerradas, vale a de alta mais recente — o último desfecho.
+    O desempate final é `criado_em`, porque duas altas podem cair no mesmo dia.
+    """
+    fichas = pessoa.confirmacoes_diagnostico.all()
+    aberta = (
+        fichas.filter(data_alta__isnull=True)
+        .order_by("-data_notificacao", "-criado_em")
+        .first()
+    )
+    if aberta is not None:
+        return aberta
+    return fichas.order_by("-data_alta", "-data_notificacao", "-criado_em").first()
+
+
+def aplicar_situacao_do_tratamento(pessoa: Pessoa) -> bool:
+    """Recalcula o `status_geral` a partir da ficha que define a situação.
+
+    Returns:
+        `True` se o status mudou.
+    """
+    confirmacao = confirmacao_que_define_a_situacao(pessoa)
+    if confirmacao is None:
+        return False
+
+    novo_status = situacao_do_tratamento(confirmacao)
     if pessoa.status_geral == novo_status:
         return False
 

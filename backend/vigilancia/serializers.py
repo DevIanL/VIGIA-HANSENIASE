@@ -13,6 +13,8 @@ frontend deve lê-las prontas, jamais recalculá-las por conta própria.
 
 from __future__ import annotations
 
+from typing import Any
+
 from rest_framework import serializers
 
 from vigilancia.models import (
@@ -206,6 +208,27 @@ class ConfirmacaoDiagnosticoSerializer(serializers.ModelSerializer[ConfirmacaoDi
 
     esta_ativo = serializers.ReadOnlyField()
     pessoa_nome = serializers.CharField(source="pessoa.nome_completo", read_only=True)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Alta exige data e tipo juntos.
+
+        O banco já garante isso com uma CheckConstraint, mas o IntegrityError chega ao
+        cliente como erro 500 — que ele não consegue distinguir de uma falha do
+        servidor. Validar aqui devolve 400 apontando o campo que falta.
+        """
+        atual = self.instance
+        data_alta = attrs.get("data_alta", getattr(atual, "data_alta", None))
+        tipo_alta = attrs.get("tipo_alta", getattr(atual, "tipo_alta", ""))
+
+        if data_alta is not None and not tipo_alta:
+            raise serializers.ValidationError(
+                {"tipo_alta": ["Informe o tipo de alta ao encerrar o tratamento."]}
+            )
+        if data_alta is None and tipo_alta:
+            raise serializers.ValidationError(
+                {"data_alta": ["Informe a data da alta ao registrar o tipo de alta."]}
+            )
+        return attrs
 
     class Meta:
         model = ConfirmacaoDiagnostico

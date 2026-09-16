@@ -115,6 +115,9 @@ export const StatusGeral = {
   MONITORAMENTO: "MONITORAMENTO",
   DESCARTADO: "DESCARTADO",
   POS_ALTA: "POS_ALTA",
+  ABANDONO: "ABANDONO",
+  OBITO: "OBITO",
+  TRANSFERIDO: "TRANSFERIDO",
 } as const;
 export type StatusGeral = (typeof StatusGeral)[keyof typeof StatusGeral];
 export const RotuloStatusGeral: Record<StatusGeral, string> = {
@@ -123,6 +126,9 @@ export const RotuloStatusGeral: Record<StatusGeral, string> = {
   MONITORAMENTO: "Monitoramento de contato",
   DESCARTADO: "Descartado",
   POS_ALTA: "Pós-alta (controle quinquenal)",
+  ABANDONO: "Abandono de tratamento",
+  OBITO: "Óbito",
+  TRANSFERIDO: "Transferido para outro serviço",
 };
 
 /* ----------------------------------------------------------------- Triagem */

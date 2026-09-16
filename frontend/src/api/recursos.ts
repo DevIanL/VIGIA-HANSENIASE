@@ -14,6 +14,7 @@ import type {
   IPainelAlertas,
   IAvaliacaoClinica,
   IAvaliacaoNeurologica,
+  IConfirmacaoDiagnostico,
   IEstruturaANS,
   ILesao,
   IPessoa,
@@ -22,6 +23,7 @@ import type {
   IUnidadeSaude,
   PayloadAvaliacaoClinica,
   PayloadAvaliacaoNeurologica,
+  PayloadConfirmacaoDiagnostico,
   PayloadLesao,
   PayloadPessoa,
   PayloadTriagem,
@@ -164,3 +166,23 @@ export const atualizarAvaliacaoNeurologica = (
   dados: Partial<PayloadAvaliacaoNeurologica>,
 ): Promise<IAvaliacaoNeurologica> =>
   api.atualizar<IAvaliacaoNeurologica>(`/avaliacoes-neurologicas/${id}/`, dados);
+
+/* ------------------------------------------- Confirmação de diagnóstico (SINAN) */
+
+export const listarConfirmacoes = (
+  pessoa: UUID,
+): Promise<IPaginado<IConfirmacaoDiagnostico>> =>
+  api.buscar<IPaginado<IConfirmacaoDiagnostico>>(
+    comParametros("/confirmacoes-diagnostico/", { pessoa, ordering: "-data_notificacao" }),
+  );
+
+export const criarConfirmacao = (
+  dados: PayloadConfirmacaoDiagnostico,
+): Promise<IConfirmacaoDiagnostico> =>
+  api.criar<IConfirmacaoDiagnostico>("/confirmacoes-diagnostico/", dados);
+
+export const atualizarConfirmacao = (
+  id: UUID,
+  dados: Partial<PayloadConfirmacaoDiagnostico>,
+): Promise<IConfirmacaoDiagnostico> =>
+  api.atualizar<IConfirmacaoDiagnostico>(`/confirmacoes-diagnostico/${id}/`, dados);

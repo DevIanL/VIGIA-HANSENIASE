@@ -99,6 +99,9 @@ class Pessoa(models.Model):
         MONITORAMENTO = "MONITORAMENTO", "Monitoramento de contato"
         DESCARTADO = "DESCARTADO", "Descartado"
         POS_ALTA = "POS_ALTA", "Pós-alta (controle quinquenal)"
+        ABANDONO = "ABANDONO", "Abandono de tratamento"
+        OBITO = "OBITO", "Óbito"
+        TRANSFERIDO = "TRANSFERIDO", "Transferido para outro serviço"
 
     id_pessoa = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -607,6 +610,12 @@ class ConfirmacaoDiagnostico(models.Model):
         OUTRO = "OUTRO", "Outro modo"
 
     id_confirmacao = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # Instante do registro. Sem ele, duas notificacoes do mesmo dia nao tem ordem:
+    # data_notificacao e data (nao instante) e o UUID nao e cronologico. O desempate
+    # cairia no acaso, e um paciente em recidiva podia continuar marcado como
+    # pos-alta. Usa default em vez de auto_now_add para a migration nao precisar
+    # perguntar um valor para as linhas que ja existem.
+    criado_em = models.DateTimeField("registrado em", default=timezone.now, editable=False)
     # Único como o cartão SUS, e nulo até a notificação sair (ver Pessoa.cartao_sus).
     numero_sinan = models.CharField(
         "número SINAN", max_length=50, unique=True, null=True, blank=True

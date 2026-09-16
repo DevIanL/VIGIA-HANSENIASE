@@ -58,7 +58,7 @@ from vigilancia.models import (
     UnidadeSaude,
     ValidacaoPlanejamentoFamiliar,
 )
-from vigilancia.regras import aplicar_desfecho_triagem
+from vigilancia.regras import aplicar_desfecho_triagem, aplicar_situacao_do_tratamento
 from vigilancia.serializers import (
     AcompanhamentoPosAltaSerializer,
     AtendimentoMultidisciplinarSerializer,
@@ -197,6 +197,12 @@ class ConfirmacaoDiagnosticoViewSet(viewsets.ModelViewSet[ConfirmacaoDiagnostico
     }
     search_fields = ("pessoa__nome_completo", "numero_sinan")
     ordering_fields = ("data_notificacao", "data_alta")
+
+    def perform_create(self, serializer: BaseSerializer[ConfirmacaoDiagnostico]) -> None:
+        aplicar_situacao_do_tratamento(serializer.save().pessoa)
+
+    def perform_update(self, serializer: BaseSerializer[ConfirmacaoDiagnostico]) -> None:
+        aplicar_situacao_do_tratamento(serializer.save().pessoa)
 
 
 class RegistroDoseViewSet(viewsets.ModelViewSet[RegistroDose]):

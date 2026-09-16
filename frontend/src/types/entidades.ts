@@ -469,6 +469,10 @@ export type PayloadAvaliacaoClinica = Omit<
   "id_avaliacao_clinica" | "pessoa_nome" | "lesoes"
 >;
 export type PayloadLesao = Omit<ILesao, "id_lesao">;
+export type PayloadConfirmacaoDiagnostico = Omit<
+  IConfirmacaoDiagnostico,
+  "id_confirmacao" | "pessoa_nome" | "esta_ativo"
+>;
 export type PayloadAvaliacaoNeurologica = Omit<
   IAvaliacaoNeurologica,
   | "id_avaliacao_neurologica"

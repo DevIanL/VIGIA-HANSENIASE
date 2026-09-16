@@ -71,7 +71,7 @@ Este documento guia a construção do software. A Inteligência Artificial deve 
   - **Ação:** Criar formulário CRUD de entrada (Cadastro Base SINAN e territorialização com vínculo à UBS/ACS)[cite: 9, 15].
   - **Verificação:** Registrar um caso "Descartado" e certificar-se de que ele continua gravado apenas para estatísticas de produtividade, sem virar paciente ativo[cite: 9, 15].
 
-- [ ] **Tarefa 4.4: Tela - Prontuário Clínico & Evolução SOAP (O Coração do Atendimento)**
+- [x] **Tarefa 4.4: Tela - Prontuário Clínico & Evolução SOAP (O Coração do Atendimento)**
   - **Ação:** Desenvolver o módulo médico/enfermagem contendo:
     1. *Body Map Interativo:* Canvas visual para marcar lesões (cor, prurido, perda de pelos e testes de sensibilidade térmica/dolorosa/tátil)[cite: 9, 15].
     2. *Avaliação Neurológica Simplificada (ANS):* Registro de nervos e cálculo automático do Grau de Incapacidade Física (GIF 0, 1 ou 2)[cite: 9].

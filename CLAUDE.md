@@ -182,6 +182,13 @@ Estas não podem ser simplificadas, adiadas nem "otimizadas" em nenhuma sessão.
    tiraria do motor de alertas e o mandaria para o abandono silencioso.
 4. **Contato com teste rápido reagente entra em monitoramento preventivo.** Só vira paciente ativo
    se apresentar **sintoma clínico** — o teste reagente sozinho não converte.
+5. **A situação da pessoa é derivada, nunca digitada.**
+   `regras.py::confirmacao_que_define_a_situacao` escolhe qual ficha SINAN manda: **tratamento
+   em curso sempre vence**; entre fichas encerradas, vale a de alta mais recente, com
+   desempate por `criado_em`. Notificar abre `EM_TRATAMENTO`; a alta leva a `POS_ALTA` (cura),
+   `DESCARTADO` (erro de diagnóstico), `ABANDONO`, `OBITO` ou `TRANSFERIDO`.
+   Ordenar por UUID **não** serve de desempate — não é cronológico, e a ficha antiga vence por
+   acaso, deixando um paciente em recidiva marcado como pós-alta.
 5. **Reação vs. recidiva.** Sintomas até 5 anos após a alta = Tratamento de Reação. Depois de
    5 anos = Recidiva, que gera **nova notificação SINAN**.
 6. **GIF é calculado, nunca digitado.** O Grau de Incapacidade Física (0, 1 ou 2) sai
