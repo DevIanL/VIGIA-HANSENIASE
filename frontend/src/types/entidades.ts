@@ -482,3 +482,41 @@ export type PayloadAvaliacaoNeurologica = Omit<
   | "grau_incapacidade_pes"
   | "grau_incapacidade_maior"
 >;
+
+/* --------------------------------- Fichas multidisciplinares (espelham o backend) */
+
+/** Controle que o frontend desenha para cada campo da ficha. */
+export type TipoCampoFicha =
+  | "texto"
+  | "booleano"
+  | "numero"
+  | "inteiro"
+  | "opcao"
+  /** Derivado pelo backend: exibido, nunca editável. */
+  | "calculado";
+
+export interface ICampoFicha {
+  chave: string;
+  rotulo: string;
+  tipo: TipoCampoFicha;
+  dica?: string;
+  passo?: string;
+  minimo?: number;
+  opcoes?: { valor: string; rotulo: string }[];
+}
+
+/**
+ * Desenho das fichas, servido por `GET /api/multidisciplinar/estrutura/`.
+ *
+ * O formulário é gerado a partir daqui. Acrescentar um campo em
+ * `vigilancia/multidisciplinar.py` o faz aparecer na tela sem tocar em TypeScript.
+ */
+export interface IEstruturaMultidisciplinar {
+  fichas: Record<Especialidade, ICampoFicha[]>;
+  em_branco: Record<Especialidade, MapaClinico>;
+}
+
+export type PayloadAtendimentoMultidisciplinar = Omit<
+  IAtendimentoMultidisciplinar,
+  "id_atendimento" | "pessoa_nome" | "profissional_nome"
+>;

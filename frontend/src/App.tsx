@@ -17,6 +17,7 @@ import { Pacientes } from "./paginas/Pacientes";
 import { Prontuario } from "./paginas/Prontuario";
 import { AbaAvaliacaoClinica } from "./paginas/prontuario/AbaAvaliacaoClinica";
 import { AbaDiagnostico } from "./paginas/prontuario/AbaDiagnostico";
+import { AbaMultidisciplinar } from "./paginas/prontuario/AbaMultidisciplinar";
 import { AbaNeurologica } from "./paginas/prontuario/AbaNeurologica";
 import { Recepcao } from "./paginas/Recepcao";
 import { TriagemEdicao } from "./paginas/TriagemEdicao";
@@ -79,6 +80,7 @@ export default function App() {
             <Route index element={<AbaAvaliacaoClinica />} />
             <Route path="neurologica" element={<AbaNeurologica />} />
             <Route path="diagnostico" element={<AbaDiagnostico />} />
+            <Route path="multidisciplinar" element={<AbaMultidisciplinar />} />
           </Route>
           <Route
             path="*"

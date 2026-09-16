@@ -18,6 +18,7 @@ from django.db import models
 from django.utils import timezone
 
 from vigilancia.ans import calcular_gif
+from vigilancia.multidisciplinar import calcular_derivados
 
 
 class UnidadeSaude(models.Model):
@@ -1169,3 +1170,14 @@ class AtendimentoMultidisciplinar(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_especialidade_display()} - {self.pessoa.nome_completo}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Recalcula os campos derivados da ficha antes de gravar.
+
+        Mesmo princípio do GIF: valor derivado nao pode contradizer os dados que estao
+        ao lado dele na mesma ficha. Ver `vigilancia/multidisciplinar.py`.
+        """
+        self.dados_atendimento = calcular_derivados(
+            self.especialidade, self.dados_atendimento
+        )
+        super().save(*args, **kwargs)

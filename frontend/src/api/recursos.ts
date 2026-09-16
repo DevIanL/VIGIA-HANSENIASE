@@ -12,15 +12,18 @@ import type {
   IMonitoramentoContato,
   IPaginado,
   IPainelAlertas,
+  IAtendimentoMultidisciplinar,
   IAvaliacaoClinica,
   IAvaliacaoNeurologica,
   IConfirmacaoDiagnostico,
   IEstruturaANS,
+  IEstruturaMultidisciplinar,
   ILesao,
   IPessoa,
   ISessao,
   ITriagem,
   IUnidadeSaude,
+  PayloadAtendimentoMultidisciplinar,
   PayloadAvaliacaoClinica,
   PayloadAvaliacaoNeurologica,
   PayloadConfirmacaoDiagnostico,
@@ -186,3 +189,32 @@ export const atualizarConfirmacao = (
   dados: Partial<PayloadConfirmacaoDiagnostico>,
 ): Promise<IConfirmacaoDiagnostico> =>
   api.atualizar<IConfirmacaoDiagnostico>(`/confirmacoes-diagnostico/${id}/`, dados);
+
+/* ------------------------------------------------ Atendimentos multidisciplinares */
+
+export const obterEstruturaMultidisciplinar = (): Promise<IEstruturaMultidisciplinar> =>
+  api.buscar<IEstruturaMultidisciplinar>("/multidisciplinar/estrutura/");
+
+export const listarAtendimentosMultidisciplinares = (
+  pessoa: UUID,
+): Promise<IPaginado<IAtendimentoMultidisciplinar>> =>
+  api.buscar<IPaginado<IAtendimentoMultidisciplinar>>(
+    comParametros("/atendimentos-multidisciplinares/", {
+      pessoa,
+      ordering: "-data_atendimento",
+    }),
+  );
+
+export const criarAtendimentoMultidisciplinar = (
+  dados: PayloadAtendimentoMultidisciplinar,
+): Promise<IAtendimentoMultidisciplinar> =>
+  api.criar<IAtendimentoMultidisciplinar>("/atendimentos-multidisciplinares/", dados);
+
+export const atualizarAtendimentoMultidisciplinar = (
+  id: UUID,
+  dados: Partial<PayloadAtendimentoMultidisciplinar>,
+): Promise<IAtendimentoMultidisciplinar> =>
+  api.atualizar<IAtendimentoMultidisciplinar>(
+    `/atendimentos-multidisciplinares/${id}/`,
+    dados,
+  );

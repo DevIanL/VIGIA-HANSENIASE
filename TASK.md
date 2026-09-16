@@ -78,7 +78,7 @@ Este documento guia a construção do software. A Inteligência Artificial deve 
     3. *Confirmação de Diagnóstico:* Ficha SINAN (Formas Clínicas e Classificação PB/MB)[cite: 9].
   - **Verificação:** Salvar um prontuário completo e verificar se os dados de lesões e nervos foram persistidos em JSONB[cite: 9, 11].
 
-- [ ] **Tarefa 4.5: Tela - Abas Multidisciplinares (Visão 360°)**
+- [x] **Tarefa 4.5: Tela - Abas Multidisciplinares (Visão 360°)**
   - **Ação:** Criar as abas de encaminhamento interno para preenchimento por perfil:
     - *Serviço Social:* Coleta de renda per capita, NIS, CadÚnico e Bolsa Família[cite: 15].
     - *Fisioterapia:* Reabilitação e prevenção de incapacidades[cite: 15].

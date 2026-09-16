@@ -58,6 +58,12 @@ from vigilancia.models import (
     UnidadeSaude,
     ValidacaoPlanejamentoFamiliar,
 )
+from vigilancia.multidisciplinar import (
+    FICHAS,
+)
+from vigilancia.multidisciplinar import (
+    ficha_em_branco as ficha_da_especialidade_em_branco,
+)
 from vigilancia.regras import aplicar_desfecho_triagem, aplicar_situacao_do_tratamento
 from vigilancia.serializers import (
     AcompanhamentoPosAltaSerializer,
@@ -316,6 +322,20 @@ class AtendimentoMultidisciplinarViewSet(
     search_fields = ("pessoa__nome_completo",)
     ordering_fields = ("data_atendimento",)
 
+    def perform_create(
+        self, serializer: BaseSerializer[AtendimentoMultidisciplinar]
+    ) -> None:
+        """Carimba quem preencheu, quando o cliente nao informa.
+
+        A ficha e de uma especialidade e precisa dizer de quem e a assinatura: numa
+        equipe multidisciplinar, "quem escreveu isto" e parte do registro clinico.
+        """
+        dados = serializer.validated_data
+        if not dados.get("profissional_responsavel"):
+            serializer.save(profissional_responsavel=self.request.user)
+        else:
+            serializer.save()
+
 
 class SessaoView(APIView):
     """Sessão do profissional — quem está logado, entrar e sair.
@@ -426,5 +446,25 @@ class EstruturaANSView(APIView):
                 "limiar_normal_mao": LIMIAR_NORMAL_MAO,
                 "limiar_normal_pe": LIMIAR_NORMAL_PE,
                 "ficha_em_branco": ficha_em_branco(),
+            }
+        )
+
+
+class EstruturaMultidisciplinarView(APIView):
+    """Desenho das fichas de Serviço Social, Fisioterapia e Psicologia.
+
+    Cada campo se descreve por um `tipo`, e o frontend desenha o controle
+    correspondente. Acrescentar um campo em `vigilancia/multidisciplinar.py` o faz
+    aparecer na tela sem tocar em TypeScript.
+    """
+
+    def get(self, request: Request) -> Response:
+        return Response(
+            {
+                "fichas": FICHAS,
+                "em_branco": {
+                    especialidade: ficha_da_especialidade_em_branco(especialidade)
+                    for especialidade in FICHAS
+                },
             }
         )

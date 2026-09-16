@@ -120,6 +120,18 @@ VIGIA-HANSENIASE/
 - **Tailwind v3** — o ADR 05 trava nessa versão de propósito; não migrar para a v4.
 - Os tipos em `src/types/` espelham o contrato do DRF.
 
+### Formulários gerados pelo backend
+
+Dois formulários não são escritos em TypeScript: a ANS (`vigilancia/ans.py`) e as fichas
+multidisciplinares (`vigilancia/multidisciplinar.py`). O desenho de cada campo é publicado por
+`GET /api/ans/estrutura/` e `GET /api/multidisciplinar/estrutura/`, e a tela desenha o controle
+conforme o `tipo` de cada campo.
+
+O motivo é o mesmo nos dois casos: o módulo que descreve a ficha é o que **calcula** sobre ela
+(o GIF, a renda per capita). Mantida à mão dos dois lados, a lista divergiria em silêncio — um
+campo acrescentado no backend simplesmente deixaria de ser perguntado na tela.
+Acrescentar um campo lá o faz aparecer aqui sem tocar em TypeScript.
+
 ### Filtros da API
 
 Todo filtro de lista passa por `vigilancia/filtros.py::FiltrosEstritos`. O
