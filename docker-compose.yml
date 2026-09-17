@@ -1,6 +1,17 @@
-# VigiaHanseniase - orquestracao de desenvolvimento (ADR 01, 04)
-# Uso recomendado (D3): docker compose up -d db redis
-# e rodar Django/Vite localmente para ciclo de feedback rapido.
+# VigiaHanseniase - orquestracao de desenvolvimento (ADR 01, 03, 04)
+#
+# Dois modos, os dois suportados:
+#
+#   docker compose up              -> aplicacao inteira em container (backend,
+#                                     celery worker/beat, frontend, db, redis).
+#                                     Um comando so para subir tudo.
+#   docker compose up -d db redis  -> so a infra; Django e Vite rodam no host
+#                                     (decisao D3). Ciclo de feedback mais rapido,
+#                                     continua sendo o modo recomendado para
+#                                     desenvolver.
+#
+# O superusuario NUNCA e criado automaticamente -- nenhuma credencial e versionada:
+#   docker compose exec backend python manage.py createsuperuser
 
 x-backend-env: &backend-env
   DJANGO_SECRET_KEY: django-insecure-dev-only-trocar-em-producao
@@ -25,6 +36,7 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U admin -d vigia_db"]
       interval: 5s
@@ -36,6 +48,7 @@ services:
     image: redis:7-alpine
     ports:
       - "6380:6379"
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -44,16 +57,32 @@ services:
 
   backend:
     build: ./backend
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      # Unico servico que aplica migracoes. Ver backend/entrypoint.sh.
+      RUN_MIGRATIONS: "1"
     ports:
       - "8000:8000"
     volumes:
       - ./backend:/app
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      # A porta so passa a escutar depois que o entrypoint aplicou as migracoes,
+      # entao "escutando" ja significa "banco pronto". Um GET em /api/ nao serve
+      # de sonda direta: a rota devolve 403 sob IsAuthenticated, e a imagem
+      # python-slim nao tem curl.
+      test:
+        - CMD-SHELL
+        - python -c "import socket; socket.create_connection(('127.0.0.1', 8000), 5).close()"
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 40s
 
   celery-worker:
     build: ./backend
@@ -61,10 +90,14 @@ services:
     environment: *backend-env
     volumes:
       - ./backend:/app
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      # Espera as migracoes do backend: sem as tabelas, a primeira task estoura.
+      backend:
         condition: service_healthy
 
   celery-beat:
@@ -73,19 +106,29 @@ services:
     environment: *backend-env
     volumes:
       - ./backend:/app
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
+      backend:
+        condition: service_healthy
 
   frontend:
     build: ./frontend
+    environment:
+      # Dentro do container, localhost:8000 seria o proprio frontend.
+      VITE_API_PROXY_TARGET: http://backend:8000
     ports:
       - "5173:5173"
     volumes:
       - ./frontend:/app
       - /app/node_modules
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   postgres_data:

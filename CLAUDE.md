@@ -25,9 +25,18 @@ os contatos domiciliares.
 Exemplos em Git Bash. No PowerShell troque por `.\.venv\Scripts\python.exe`.
 
 ```bash
-# Infra — Postgres e Redis (decisão D3: só o banco e a fila em container)
+# Infra — Postgres e Redis (decisão D3: modo recomendado para desenvolver)
 docker compose up -d db redis
 docker compose down                       # preserva os dados no volume postgres_data
+
+# Aplicação inteira em container (ADR 07) — um comando sobe os seis serviços
+docker compose up                         # backend, celery worker/beat, frontend, db, redis
+docker compose up -d --build              # depois de mexer em Dockerfile ou requirements.txt
+docker compose logs -f backend
+docker compose exec backend python manage.py createsuperuser
+# As migrações são aplicadas sozinhas pelo backend/entrypoint.sh. O superusuário
+# não: nenhuma credencial é versionada neste repositório.
+# Os dois modos disputam as portas 8000 e 5173 — não rode os dois ao mesmo tempo.
 
 # Backend
 cd backend
@@ -82,7 +91,7 @@ VIGIA-HANSENIASE/
 | D1 | Modelagem | 11 tabelas do dicionário **+ 4 entidades extras** (ADR 06) |
 | D8 | Body map | `Lesoes` ganha colunas estruturadas: cor, prurido, perda de pelos e as 3 sensibilidades (térmica, dolorosa, tátil) em vez de texto livre. Entra na Tarefa 1.5 |
 | D2 | Chave primária | `UUIDField(primary_key=True, default=uuid.uuid4, editable=False)` em todas |
-| D3 | Ambiente dev | Postgres + Redis em Docker; Django e Vite rodando local |
+| D3 | Ambiente dev | Postgres + Redis em Docker; Django e Vite rodando local. O ADR 07 acrescenta um segundo modo: `docker compose up` sobe a aplicação inteira em container |
 | D4 | Autenticação | `django.contrib.auth.User` + Groups por perfil; DRF `SessionAuthentication` |
 | D5 | Ritmo | Aprovação do usuário **por tarefa** do `TASK.md` |
 | D6 | Testes | `pytest-django` apenas nas 4 regras clínicas críticas |

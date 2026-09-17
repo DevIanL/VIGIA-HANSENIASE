@@ -41,3 +41,9 @@
   - `Registro_Doses` ganha `dose_supervisionada_tomada` e `doses_domiciliares_entregues`, a divisão que o minimundo descreve e o dicionário não previa.
   - `Lesoes` ganha cor, prurido, perda de pelos e as três sensibilidades em colunas próprias, em vez de texto livre.
 - **Consequência:** O banco passa de 11 para 15 tabelas. Em troca, as regras clínicas das Fases 4 e 5 tornam-se implementáveis e consultáveis, e os dados do body map e do Serviço Social viram estatística epidemiológica em vez de prosa.
+
+## ADR 07: Ambiente de desenvolvimento com dois modos de execução no Docker
+- **Status:** Aprovado
+- **Contexto:** A decisão D3 previa Postgres e Redis em container com Django e Vite rodando no host, pelo ciclo de feedback mais rápido. O `docker-compose.yml`, porém, declarava também `backend`, `celery-worker`, `celery-beat` e `frontend` — serviços que nunca chegaram a ser exercitados e que, quando testados, não subiam: o proxy do Vite estava fixo em `localhost:8000` (dentro do container, o próprio frontend) e o backend não aplicava migrações antes de servir.
+- **Decisão:** Manter os dois modos, corrigindo o modo completo. `docker compose up` sobe a aplicação inteira; `docker compose up -d db redis` continua sendo o modo recomendado para desenvolver. O alvo do proxy do Vite passa a vir de `VITE_API_PROXY_TARGET`, com `http://localhost:8000` como padrão — quem roda no host não configura nada. As migrações ficam em `backend/entrypoint.sh`, guardadas por `RUN_MIGRATIONS=1`, definido só no serviço `backend` para que worker e beat não disputem a tabela de controle do Django.
+- **Consequência:** Uma máquina nova sobe o sistema inteiro com um comando, sem venv nem Node instalados. O superusuário continua sendo passo manual (`docker compose exec backend python manage.py createsuperuser`): nenhuma credencial é versionada. O escopo é desenvolvimento — imagem de produção (gunicorn, build estático, `DEBUG=0`) fica para um ADR próprio.
