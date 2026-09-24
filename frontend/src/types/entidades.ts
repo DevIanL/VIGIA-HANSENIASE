@@ -454,6 +454,101 @@ export interface IPainelAlertas {
   alertas: IAlertaPQT[];
 }
 
+/* ------------------------------------------------------ Painel de indicadores */
+
+/** Uma fatia de distribuição: domínio fechado vem completo (com zeros), na ordem do domínio. */
+export interface IFatia {
+  chave: string;
+  rotulo: string;
+  total: number;
+}
+
+/** Indicador do MS. `valor` é porcentagem com uma casa; `null` = denominador zero. */
+export interface IIndicadorMS {
+  chave: string;
+  titulo: string;
+  valor: number | null;
+  numerador: number;
+  denominador: number;
+  formula: string;
+}
+
+export interface IPontoSerieMensal {
+  mes: string; // "YYYY-MM"
+  PB: number;
+  MB: number;
+}
+
+export interface IPerfilEpidemiologico {
+  total_notificacoes: number;
+  por_forma_clinica: IFatia[];
+  por_classificacao_operacional: IFatia[];
+  por_classificacao_epidemiologica: IFatia[];
+  por_modo_deteccao: IFatia[];
+  por_sexo: IFatia[];
+  por_faixa_etaria: IFatia[];
+  por_bairro: IFatia[];
+  por_unidade: IFatia[];
+  gif_no_diagnostico: IFatia[];
+  serie_mensal: IPontoSerieMensal[];
+}
+
+export interface IDesfechos {
+  total_altas: number;
+  altas_por_tipo: IFatia[];
+  em_tratamento: number;
+  doses_registradas: number;
+  doses_com_reacao_adversa: number;
+  total_reacoes: number;
+  reacoes_por_tipo: IFatia[];
+  reacoes_por_classificacao: IFatia[];
+  reacoes_por_medicacao: IFatia[];
+}
+
+export interface IProducao {
+  triagens: number;
+  triagens_por_desfecho: IFatia[];
+  triagens_por_origem: IFatia[];
+  avaliacoes_clinicas: number;
+  avaliacoes_neurologicas: number;
+  atendimentos_multidisciplinares: number;
+  multidisciplinar_por_especialidade: IFatia[];
+  contatos: {
+    registrados: number;
+    testados: number;
+    reagentes: number;
+    em_monitoramento: number;
+    por_desfecho_conduta: IFatia[];
+  };
+}
+
+export interface IItemPendencia {
+  id_pessoa: UUID;
+  nome: string;
+  detalhe: string;
+}
+
+export interface IPendencia {
+  chave: string;
+  titulo: string;
+  descricao: string;
+  gravidade: "alta" | "media" | "baixa";
+  total: number;
+  /** Lista nominal, limitada no backend; `total` continua exato. */
+  itens: IItemPendencia[];
+}
+
+/** Resposta de `GET /api/indicadores/`. */
+export interface IPainelIndicadores {
+  periodo: { inicio: DataISO; fim: DataISO };
+  gerado_em: DataISO;
+  indicadores_ms: IIndicadorMS[];
+  epidemiologico: IPerfilEpidemiologico;
+  desfechos: IDesfechos;
+  producao: IProducao;
+  pendencias: IPendencia[];
+}
+
 /* ------------------------------------------------------------- Payloads */
 
 /**

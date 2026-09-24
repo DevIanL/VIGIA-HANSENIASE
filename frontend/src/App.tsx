@@ -7,12 +7,12 @@
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 
 import { sessao as apiSessao } from "./api/recursos";
 import { AVALIACOES, type CaminhoAvaliacao } from "./avaliacoes";
 import { Layout } from "./componentes/Layout";
-import { Dashboard } from "./paginas/Dashboard";
 import { Farmacia } from "./paginas/Farmacia";
 import { Inicio } from "./paginas/Inicio";
 import { Login } from "./paginas/Login";
@@ -28,6 +28,14 @@ import { SelecaoPaciente } from "./paginas/SelecaoPaciente";
 import { TriagemEdicao } from "./paginas/TriagemEdicao";
 import { TriagemNova } from "./paginas/TriagemNova";
 import type { ISessao } from "./types";
+
+/**
+ * O Dashboard carrega os gráficos (Recharts, a maior dependência do projeto): vem em
+ * pedaço separado, baixado só quando alguém abre a tela, para o balcão não esperar por ele.
+ */
+const Dashboard = lazy(() =>
+  import("./paginas/Dashboard").then((modulo) => ({ default: modulo.Dashboard })),
+);
 
 /** Tela de cada avaliação — as mesmas abas do prontuário completo. */
 const TELA_DA_AVALIACAO: Record<CaminhoAvaliacao, () => React.ReactNode> = {
@@ -121,7 +129,14 @@ export default function App() {
           element={<Layout sessao={sessao} aoSair={aoSair} />}
         >
           <Route index element={<Inicio sessao={sessao} />} />
-          <Route path="dashboard" element={<Dashboard />} />
+          <Route
+            path="dashboard"
+            element={
+              <Suspense fallback={<p className="text-slate-500">Carregando o dashboard…</p>}>
+                <Dashboard />
+              </Suspense>
+            }
+          />
           <Route path="recepcao" element={<Recepcao />} />
           <Route path="recepcao/nova" element={<TriagemNova />} />
           <Route path="recepcao/:id" element={<TriagemEdicao />} />

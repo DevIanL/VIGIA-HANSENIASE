@@ -12,6 +12,8 @@ import type {
   IMonitoramentoContato,
   IPaginado,
   IPainelAlertas,
+  IPainelIndicadores,
+  DataISO,
   IAcompanhamentoPosAlta,
   IAtendimentoMultidisciplinar,
   IAvaliacaoClinica,
@@ -60,6 +62,10 @@ export const sessao = {
 /** Painel de atrasos da PQT, já ordenado por criticidade pelo backend. */
 export const obterPainelAlertas = (): Promise<IPainelAlertas> =>
   api.buscar<IPainelAlertas>("/alertas/pqt/");
+
+/** Indicadores do Dashboard no período (datas inclusivas); pendências são sempre as de hoje. */
+export const obterIndicadores = (inicio: DataISO, fim: DataISO): Promise<IPainelIndicadores> =>
+  api.buscar<IPainelIndicadores>(comParametros("/indicadores/", { inicio, fim }));
 
 /* ------------------------------------------------------------- Listagens */
 

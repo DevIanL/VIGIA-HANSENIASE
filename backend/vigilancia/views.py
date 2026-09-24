@@ -16,7 +16,7 @@ O docstring de cada classe aparece como descrição na interface navegável do D
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 from django.contrib.auth import authenticate, login, logout
 from django.db import transaction
@@ -49,6 +49,7 @@ from vigilancia.ans import (
 )
 from vigilancia.farmacia import avaliar_dispensacao
 from vigilancia.filtros import FiltroPessoa
+from vigilancia.indicadores import aniversario, montar_painel
 from vigilancia.models import (
     AcompanhamentoPosAlta,
     AtendimentoMultidisciplinar,
@@ -492,6 +493,48 @@ class AlertasPQTView(APIView):
                 "alertas": alertas,
             }
         )
+
+
+class IndicadoresView(APIView):
+    """Painel completo do Dashboard: indicadores MS, perfil, desfechos, produção e pendências.
+
+    `?inicio=YYYY-MM-DD&fim=YYYY-MM-DD` delimita o período (padrão: os últimos 12
+    meses). As pendências ignoram o período — são sempre as de hoje.
+
+    Parâmetro desconhecido ou data inválida vira 400, pelo mesmo motivo do
+    `FiltrosEstritos`: um período ignorado em silêncio devolveria outro recorte com
+    cara de ser o pedido.
+    """
+
+    PARAMETROS = frozenset({"inicio", "fim", "format"})
+
+    def get(self, request: Request) -> Response:
+        desconhecidos = sorted(set(request.query_params) - self.PARAMETROS)
+        if desconhecidos:
+            raise ValidationError(
+                {
+                    "detail": "Parâmetro desconhecido.",
+                    "parametros_desconhecidos": desconhecidos,
+                    "parametros_aceitos": ["fim", "inicio"],
+                }
+            )
+
+        hoje = timezone.localdate()
+        fim = self._data(request, "fim") or hoje
+        inicio = self._data(request, "inicio") or aniversario(fim, -1) + timedelta(days=1)
+        if inicio > fim:
+            raise ValidationError({"detail": "`inicio` não pode ser depois de `fim`."})
+        return Response(montar_painel(inicio, fim))
+
+    @staticmethod
+    def _data(request: Request, nome: str) -> date | None:
+        bruto = request.query_params.get(nome)
+        if not bruto:
+            return None
+        try:
+            return date.fromisoformat(bruto)
+        except ValueError:
+            raise ValidationError({nome: "Data inválida; use YYYY-MM-DD."}) from None
 
 
 class EstruturaANSView(APIView):

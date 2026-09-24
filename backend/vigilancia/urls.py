@@ -81,6 +81,7 @@ router.register(
 urlpatterns = [
     path("sessao/", views.SessaoView.as_view(), name="sessao"),
     path("alertas/pqt/", views.AlertasPQTView.as_view(), name="alertas-pqt"),
+    path("indicadores/", views.IndicadoresView.as_view(), name="indicadores"),
     path(
         "farmacia/dispensacao/",
         views.DispensacaoView.as_view(),
