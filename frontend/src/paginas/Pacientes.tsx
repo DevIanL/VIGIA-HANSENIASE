@@ -6,18 +6,19 @@
  * está em monitoramento ou foi descartado.
  */
 
+import { MODULO_PACIENTES } from "../avaliacoes";
+import { CabecalhoModulo } from "../componentes/CabecalhoModulo";
+import { IconePacientes } from "../componentes/icones";
 import { TabelaPessoas } from "../componentes/TabelaPessoas";
 
 export function Pacientes() {
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Pessoas</h1>
-        <p className="text-sm text-slate-500">
-          Pacientes e contatos no mesmo índice — é o que permite a um contato virar
-          paciente sem perder o histórico.
-        </p>
-      </div>
+      <CabecalhoModulo
+        modulo={MODULO_PACIENTES}
+        icone={IconePacientes}
+        instrucao="Escolha a pessoa para abrir o prontuário completo"
+      />
 
       <TabelaPessoas destino={(p) => `/pacientes/${p.id_pessoa}`} />
     </div>

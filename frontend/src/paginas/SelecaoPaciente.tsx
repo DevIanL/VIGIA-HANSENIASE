@@ -5,19 +5,25 @@
  * prontuário completo — que continua disponível pela aba Pacientes.
  */
 
+import { moduloDaAvaliacao, type CaminhoAvaliacao } from "../avaliacoes";
+import { CabecalhoModulo } from "../componentes/CabecalhoModulo";
+import { ICONE_DA_AVALIACAO } from "../componentes/icones";
 import { TabelaPessoas } from "../componentes/TabelaPessoas";
 
-export function SelecaoPaciente({ caminho, rotulo }: { caminho: string; rotulo: string }) {
+export function SelecaoPaciente({ caminho }: { caminho: CaminhoAvaliacao }) {
+  const modulo = moduloDaAvaliacao(caminho);
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{rotulo}</h1>
-        <p className="text-sm text-slate-500">
-          Escolha o paciente para abrir a avaliação.
-        </p>
-      </div>
+      <CabecalhoModulo
+        modulo={modulo}
+        icone={ICONE_DA_AVALIACAO[caminho]}
+        instrucao="Escolha o paciente para abrir a avaliação"
+      />
 
-      <TabelaPessoas destino={(p) => `/${caminho}/${p.id_pessoa}`} />
+      <TabelaPessoas
+        destino={(p) => `/${caminho}/${p.id_pessoa}`}
+        statusPadrao={modulo.statusPadrao}
+      />
     </div>
   );
 }

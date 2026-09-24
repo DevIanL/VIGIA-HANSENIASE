@@ -102,3 +102,25 @@ def test_valor_invalido_em_filtro_conhecido_tambem_nao_passa_batido(
     resposta = cliente.get("/api/lesoes/?tipo_lesao=NAO_EXISTE")
 
     assert resposta.status_code == 400
+
+
+def test_recorte_por_varias_situacoes(cliente: Client, duas_lesoes: AvaliacaoClinica) -> None:
+    """`status_geral__in` é o recorte padrão de cada módulo — tem que filtrar de verdade."""
+    unidade = UnidadeSaude.objects.get()
+    for nome, status in [
+        ("Contato", Pessoa.StatusGeral.CONTATO),
+        ("Monitorado", Pessoa.StatusGeral.MONITORAMENTO),
+    ]:
+        Pessoa.objects.create(
+            nome_completo=nome,
+            data_nascimento=date(1990, 1, 1),
+            sexo=Pessoa.Sexo.MASCULINO,
+            unidade=unidade,
+            status_geral=status,
+        )
+
+    assert cliente.get("/api/pessoas/").json()["count"] == 3
+    resposta = cliente.get("/api/pessoas/?status_geral__in=CONTATO,MONITORAMENTO")
+    assert resposta.status_code == 200
+    assert {p["nome_completo"] for p in resposta.json()["results"]} == {"Contato", "Monitorado"}
+    assert cliente.get("/api/pessoas/?status_geral__in=NAO_EXISTE").status_code == 400

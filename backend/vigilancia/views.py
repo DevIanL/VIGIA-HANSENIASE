@@ -48,6 +48,7 @@ from vigilancia.ans import (
     ficha_em_branco,
 )
 from vigilancia.farmacia import avaliar_dispensacao
+from vigilancia.filtros import FiltroPessoa
 from vigilancia.models import (
     AcompanhamentoPosAlta,
     AtendimentoMultidisciplinar,
@@ -122,7 +123,7 @@ class PessoaViewSet(viewsets.ModelViewSet[Pessoa]):
 
     queryset = Pessoa.objects.select_related("unidade")
     serializer_class = PessoaSerializer
-    filterset_fields = ("status_geral", "sexo", "unidade", "gestante", "bairro")
+    filterset_class = FiltroPessoa
     search_fields = ("nome_completo", "cartao_sus", "nome_mae")
     ordering_fields = ("nome_completo", "data_nascimento", "status_geral")
 

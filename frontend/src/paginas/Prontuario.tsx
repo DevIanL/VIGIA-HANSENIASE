@@ -18,6 +18,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useParams } from "react-router-dom";
 
 import { obterPessoa } from "../api/recursos";
+import { moduloDaAvaliacao, type CaminhoAvaliacao } from "../avaliacoes";
+import { ICONE_DA_AVALIACAO } from "../componentes/icones";
 import { formatarData } from "../formato";
 import { RotuloSexo, RotuloStatusGeral } from "../types";
 
@@ -41,10 +43,12 @@ function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {
 export function Prontuario({
   avaliacao,
 }: {
-  /** Modo avaliação única: esconde as abas internas. */
-  avaliacao?: { rotulo: string; voltarPara: string };
+  /** Modo avaliação única: esconde as abas internas e volta à lista do módulo. */
+  avaliacao?: CaminhoAvaliacao;
 } = {}) {
   const { id = "" } = useParams();
+  const modulo = avaliacao ? moduloDaAvaliacao(avaliacao) : undefined;
+  const Icone = avaliacao ? ICONE_DA_AVALIACAO[avaliacao] : undefined;
   const pessoa = useQuery({
     queryKey: ["pessoa", id],
     queryFn: () => obterPessoa(id),
@@ -64,20 +68,25 @@ export function Prontuario({
 
   return (
     <div className="space-y-6">
-      {avaliacao && (
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <div className="flex flex-wrap items-baseline gap-3">
-            <h2 className="text-lg font-semibold text-teal-800">{avaliacao.rotulo}</h2>
+      {modulo && Icone && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 ${modulo.cores.faixa}`}
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <span className={`rounded-md p-1.5 ${modulo.cores.icone}`}>
+              <Icone />
+            </span>
+            <h2 className={`text-lg font-semibold ${modulo.cores.titulo}`}>{modulo.rotulo}</h2>
             <Link
-              to={avaliacao.voltarPara}
-              className="text-sm font-medium text-teal-700 underline"
+              to={`/${avaliacao}`}
+              className={`text-sm font-medium underline ${modulo.cores.titulo}`}
             >
               Trocar paciente
             </Link>
           </div>
           <Link
             to={`/pacientes/${p.id_pessoa}`}
-            className="text-sm text-slate-500 underline hover:text-slate-700"
+            className="text-sm text-slate-600 underline hover:text-slate-800"
           >
             Abrir prontuário completo
           </Link>

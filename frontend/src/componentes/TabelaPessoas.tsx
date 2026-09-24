@@ -56,16 +56,34 @@ function Linha({ pessoa, destino }: { pessoa: IPessoa; destino: string }) {
   );
 }
 
-export function TabelaPessoas({ destino }: { destino: (p: IPessoa) => string }) {
+/** Valor do `<select>` que representa o recorte padrão do módulo. */
+const PADRAO = "__padrao__";
+
+export function TabelaPessoas({
+  destino,
+  statusPadrao = [],
+}: {
+  destino: (p: IPessoa) => string;
+  /** Situações que a lista mostra ao abrir; vazio = todas. */
+  statusPadrao?: readonly StatusGeral[];
+}) {
+  const temPadrao = statusPadrao.length > 0;
   const [termo, setTermo] = useState("");
-  const [status, setStatus] = useState<StatusGeral | "">("");
+  const [status, setStatus] = useState<StatusGeral | "" | typeof PADRAO>(
+    temPadrao ? PADRAO : "",
+  );
+
+  const recortePadrao = statusPadrao.map((s) => RotuloStatusGeral[s]).join(", ");
+  const recorteAtivo =
+    status === PADRAO ? recortePadrao : status ? RotuloStatusGeral[status] : "todas as situações";
 
   const pessoas = useQuery({
-    queryKey: ["pessoas", termo.trim(), status],
+    queryKey: ["pessoas", termo.trim(), status, statusPadrao],
     queryFn: () =>
       listarPessoas({
         search: termo.trim() || undefined,
-        status_geral: status || undefined,
+        status_geral: status && status !== PADRAO ? status : undefined,
+        status_geral__in: status === PADRAO ? statusPadrao.join(",") : undefined,
         ordering: "nome_completo",
       }),
   });
@@ -84,10 +102,11 @@ export function TabelaPessoas({ destino }: { destino: (p: IPessoa) => string }) 
         />
         <select
           value={status}
-          onChange={(e) => setStatus(e.target.value as StatusGeral | "")}
+          onChange={(e) => setStatus(e.target.value as StatusGeral | "" | typeof PADRAO)}
           aria-label="Filtrar por situação"
-          className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
+          className="max-w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
         >
+          {temPadrao && <option value={PADRAO}>Padrão deste módulo ({recortePadrao})</option>}
           <option value="">Todas as situações</option>
           {opcoes(RotuloStatusGeral).map((o) => (
             <option key={o.valor} value={o.valor}>
@@ -98,8 +117,11 @@ export function TabelaPessoas({ destino }: { destino: (p: IPessoa) => string }) 
       </div>
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <header className="flex items-baseline justify-between border-b border-slate-200 px-4 py-3">
-          <h2 className="font-semibold">Resultados</h2>
+        <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 px-4 py-3">
+          <div>
+            <h2 className="font-semibold">Resultados</h2>
+            <p className="text-xs text-slate-500">Mostrando: {recorteAtivo}</p>
+          </div>
           <span className="text-xs text-slate-500">
             {contar(pessoas.data?.count ?? 0, "pessoa")}
           </span>

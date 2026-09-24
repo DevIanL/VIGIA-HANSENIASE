@@ -36,12 +36,15 @@ const LINKS_AVALIACOES = AVALIACOES.map((a) => ({
   rotulo: a.rotulo,
   fim: false,
   icone: ICONE_DA_AVALIACAO[a.caminho],
+  corAtiva: a.cores.menuAtivo,
 }));
 
-function classeDoLink({ isActive }: { isActive: boolean }): string {
-  return `flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition ${
-    isActive ? "bg-teal-50 text-teal-800" : "text-slate-600 hover:bg-slate-100"
-  }`;
+/** Cada avaliação acende o item do menu com a cor do seu módulo. */
+function classeDoLink(corAtiva = "bg-teal-50 text-teal-800") {
+  return ({ isActive }: { isActive: boolean }): string =>
+    `flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition ${
+      isActive ? corAtiva : "text-slate-600 hover:bg-slate-100"
+    }`;
 }
 
 function Marca() {
@@ -103,7 +106,7 @@ export function Layout({
               to={link.para}
               end={link.fim}
               onClick={() => setMenuAberto(false)}
-              className={classeDoLink}
+              className={classeDoLink()}
             >
               <link.icone />
               {link.rotulo}
@@ -119,7 +122,7 @@ export function Layout({
               to={link.para}
               end={link.fim}
               onClick={() => setMenuAberto(false)}
-              className={classeDoLink}
+              className={classeDoLink(link.corAtiva)}
             >
               <link.icone />
               {link.rotulo}

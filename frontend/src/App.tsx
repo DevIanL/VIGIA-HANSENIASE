@@ -134,23 +134,18 @@ export default function App() {
             <Route path="multidisciplinar" element={<AbaMultidisciplinar />} />
             <Route path="vigilancia" element={<AbaVigilancia />} />
           </Route>
-          {AVALIACOES.map(({ caminho, rotulo }) => {
+          {AVALIACOES.map(({ caminho }) => {
             const Tela = TELA_DA_AVALIACAO[caminho];
             return [
               <Route
                 key={caminho}
                 path={caminho}
-                element={<SelecaoPaciente key={caminho} caminho={caminho} rotulo={rotulo} />}
+                element={<SelecaoPaciente key={caminho} caminho={caminho} />}
               />,
               <Route
                 key={`${caminho}/:id`}
                 path={`${caminho}/:id`}
-                element={
-                  <Prontuario
-                    key={caminho}
-                    avaliacao={{ rotulo, voltarPara: `/${caminho}` }}
-                  />
-                }
+                element={<Prontuario key={caminho} avaliacao={caminho} />}
               >
                 <Route index element={<Tela />} />
               </Route>,

@@ -16,10 +16,17 @@ from __future__ import annotations
 from typing import Any
 
 from django.db.models import QuerySet
-from django_filters.rest_framework import DjangoFilterBackend
+from django_filters.rest_framework import (
+    BaseInFilter,
+    ChoiceFilter,
+    DjangoFilterBackend,
+    FilterSet,
+)
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.views import APIView
+
+from vigilancia.models import Pessoa
 
 #: Parâmetros que não são filtro de campo e que sempre podem aparecer na URL.
 PARAMETROS_LIVRES = frozenset({"search", "ordering", "page", "page_size", "format"})
@@ -52,3 +59,24 @@ class FiltrosEstritos(DjangoFilterBackend):  # type: ignore[misc]
                 )
         filtrado: QuerySet[Any] = super().filter_queryset(request, queryset, view)
         return filtrado
+
+
+class SituacoesFilter(BaseInFilter, ChoiceFilter):  # type: ignore[misc]
+    """Lista separada por vírgula em que **cada** item precisa ser uma situação válida.
+
+    O `__in` gerado por `filterset_fields` valida só o formato: `?status_geral__in=XYZ`
+    devolveria uma lista vazia com HTTP 200 — o mesmo erro silencioso que o backend
+    estrito existe para impedir, só que ao contrário.
+    """
+
+
+class FiltroPessoa(FilterSet):  # type: ignore[misc]
+    #: Recorte padrão de cada módulo do frontend (ex.: Vigilância abre em
+    #: contatos, monitoramento e pós-alta).
+    status_geral__in = SituacoesFilter(
+        field_name="status_geral", choices=Pessoa.StatusGeral.choices
+    )
+
+    class Meta:
+        model = Pessoa
+        fields = ("status_geral", "sexo", "unidade", "gestante", "bairro")
