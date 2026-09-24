@@ -17,6 +17,11 @@ os contatos domiciliares.
 3. **Marcar `[x]` no `TASK.md`** ao concluir cada tarefa.
 4. **Não inventar regra clínica.** O que a spec não define está na seção "Pendências" no fim deste
    arquivo — pergunte ao usuário em vez de adivinhar.
+5. **Reformas e correções fora do `TASK.md` seguem o mesmo ritmo.** Uma alteração por vez →
+   rodar a verificação (ruff/mypy/pytest no backend, `npm run build` e `npm run lint` no
+   frontend) → **perguntar ao usuário se a alteração está rodando bem** → só depois do OK,
+   **um commit por alteração aprovada** e `git push`. Nunca juntar duas reformas num commit
+   nem commitar antes da confirmação.
 
 ---
 

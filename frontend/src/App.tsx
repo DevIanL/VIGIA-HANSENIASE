@@ -14,6 +14,7 @@ import { AVALIACOES, type CaminhoAvaliacao } from "./avaliacoes";
 import { Layout } from "./componentes/Layout";
 import { Dashboard } from "./paginas/Dashboard";
 import { Farmacia } from "./paginas/Farmacia";
+import { Inicio } from "./paginas/Inicio";
 import { Login } from "./paginas/Login";
 import { Pacientes } from "./paginas/Pacientes";
 import { Prontuario } from "./paginas/Prontuario";
@@ -36,6 +37,19 @@ const TELA_DA_AVALIACAO: Record<CaminhoAvaliacao, () => React.ReactNode> = {
   multidisciplinar: AbaMultidisciplinar,
   vigilancia: AbaVigilancia,
 };
+
+/**
+ * Todo login abre na tela de início.
+ *
+ * O `BrowserRouter` só existe com a sessão aberta: ao sair ele é desmontado, mas a URL
+ * fica no navegador, e no login seguinte ele remontaria lendo essa URL — reabrindo a
+ * última tela (possivelmente o prontuário do paciente do usuário anterior). Trocar a
+ * URL antes de montá-lo faz o novo turno começar sempre em `/`. `replaceState` evita
+ * que o "voltar" do navegador leve de novo à tela antiga.
+ */
+function irParaInicio() {
+  window.history.replaceState(null, "", "/");
+}
 
 function Centralizado({ children }: { children: React.ReactNode }) {
   return (
@@ -80,6 +94,7 @@ export default function App() {
    * o App; o resto do cache é descartado para o próximo usuário não ver dados do anterior.
    */
   function aoSair() {
+    irParaInicio();
     cliente.setQueryData<ISessao>(["sessao"], {
       autenticado: false,
       usuario: null,
@@ -90,7 +105,12 @@ export default function App() {
 
   if (!sessao.autenticado) {
     return (
-      <Login aoEntrar={(nova: ISessao) => cliente.setQueryData(["sessao"], nova)} />
+      <Login
+        aoEntrar={(nova: ISessao) => {
+          irParaInicio();
+          cliente.setQueryData(["sessao"], nova);
+        }}
+      />
     );
   }
 
@@ -100,7 +120,8 @@ export default function App() {
         <Route
           element={<Layout sessao={sessao} aoSair={aoSair} />}
         >
-          <Route index element={<Dashboard />} />
+          <Route index element={<Inicio sessao={sessao} />} />
+          <Route path="dashboard" element={<Dashboard />} />
           <Route path="recepcao" element={<Recepcao />} />
           <Route path="recepcao/nova" element={<TriagemNova />} />
           <Route path="recepcao/:id" element={<TriagemEdicao />} />

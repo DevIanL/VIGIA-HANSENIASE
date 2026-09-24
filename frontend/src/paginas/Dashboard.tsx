@@ -1,5 +1,5 @@
 /**
- * Dashboard de alertas e gestão de filas — a tela principal da equipe.
+ * Dashboard de alertas e gestão de filas — o painel operacional da equipe.
  *
  * Responde a uma pergunta só, logo na abertura do turno: **quem eu preciso buscar
  * hoje?** Por isso a fila vem ordenada por criticidade (o paciente que espera há
@@ -17,6 +17,7 @@ import {
   listarExamesPendentes,
   obterPainelAlertas,
 } from "../api/recursos";
+import { Cartao } from "../componentes/Cartao";
 import { EtiquetaSituacao } from "../componentes/EtiquetaSituacao";
 import { contar, formatarData } from "../formato";
 import { estiloDaLinha } from "../severidade";
@@ -25,31 +26,6 @@ import {
   SituacaoAlerta,
   type IAlertaPQT,
 } from "../types";
-
-function Cartao({
-  titulo,
-  valor,
-  detalhe,
-  destaque = "neutro",
-}: {
-  titulo: string;
-  valor: number | string;
-  detalhe: string;
-  destaque?: "vermelho" | "amarelo" | "neutro";
-}) {
-  const cores = {
-    vermelho: "border-red-200 bg-red-50 text-red-900",
-    amarelo: "border-amber-200 bg-amber-50 text-amber-900",
-    neutro: "border-slate-200 bg-white text-slate-900",
-  } as const;
-  return (
-    <div className={`rounded-xl border p-4 ${cores[destaque]}`}>
-      <div className="text-sm font-medium opacity-80">{titulo}</div>
-      <div className="mt-1 text-3xl font-bold tabular-nums">{valor}</div>
-      <div className="mt-1 text-xs opacity-70">{detalhe}</div>
-    </div>
-  );
-}
 
 function LinhaAlerta({ alerta }: { alerta: IAlertaPQT }) {
   const atrasado = alerta.dias_de_atraso > 0;
