@@ -6,64 +6,36 @@
  * mantém o Master Patient Index íntegro. Um contato já mapeado na árvore familiar
  * que adoece precisa continuar sendo a mesma pessoa, com o histórico junto.
  *
+ * Quem já tem cadastro chega com a ficha aberta e preenchida: a recepção confere e
+ * corrige telefone e endereço na própria entrada — são eles que sustentam a busca
+ * ativa quando o retorno atrasa.
+ *
  * O desfecho `Descartado` **não apaga nada**: grava a triagem normalmente e deixa o
  * backend mover o status da pessoa. O registro segue contando como produtividade.
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { ErroApi } from "../api/cliente";
-import { criarPessoa, criarTriagem, listarUnidades } from "../api/recursos";
-import { AreaTexto, Bloco, Campo, Marcacao, Selecao } from "../componentes/campos";
+import { atualizarPessoa, criarPessoa, criarTriagem } from "../api/recursos";
+import { AreaTexto, Bloco, Selecao } from "../componentes/campos";
 import { BuscaPessoa } from "../componentes/BuscaPessoa";
+import { PESSOA_EM_BRANCO, fichaDaPessoa, semSituacao } from "../cadastroPessoa";
+import { FichaCadastral } from "../componentes/FichaCadastral";
 import { formatarData } from "../formato";
 import {
-  Cor,
   DesfechoTriagem,
-  Escolaridade,
-  EstadoCivil,
   OrigemEncaminhamento,
-  RotuloCor,
   RotuloDesfechoTriagem,
-  RotuloEscolaridade,
-  RotuloEstadoCivil,
   RotuloOrigemEncaminhamento,
-  RotuloSexo,
   RotuloStatusGeral,
-  Sexo,
-  StatusGeral,
   opcoes,
   type IErroValidacao,
   type IPessoa,
   type PayloadPessoa,
 } from "../types";
-
-/** Ficha em branco. Tipada como `PayloadPessoa` para o compilador cobrar campo novo. */
-const PESSOA_EM_BRANCO: PayloadPessoa = {
-  nome_completo: "",
-  data_nascimento: "",
-  cartao_sus: null,
-  rg: "",
-  telefone: "",
-  sexo: Sexo.FEMININO,
-  nome_mae: "",
-  nome_pai: "",
-  estado_civil: EstadoCivil.IGNORADO,
-  cor: Cor.IGNORADA,
-  escolaridade: Escolaridade.IGNORADO,
-  endereco: "",
-  bairro: "",
-  municipio: "",
-  ponto_referencia: "",
-  // A triagem é quem decide o rumo; entra como suspeito e o desfecho ajusta.
-  status_geral: StatusGeral.SUSPEITO,
-  gestante: false,
-  trimestre_gestacao: null,
-  acs_referencia: "",
-  unidade: "",
-};
 
 export function TriagemNova() {
   const navegar = useNavigate();
@@ -82,15 +54,17 @@ export function TriagemNova() {
   const [erros, setErros] = useState<IErroValidacao>({});
   const [falhaGeral, setFalhaGeral] = useState<string | null>(null);
 
-  const unidades = useQuery({ queryKey: ["unidades"], queryFn: listarUnidades });
-
   function alterarFicha<K extends keyof PayloadPessoa>(campo: K, valor: PayloadPessoa[K]) {
     setFicha((atual) => ({ ...atual, [campo]: valor }));
   }
 
   const salvar = useMutation({
     mutationFn: async () => {
-      const pessoa = pessoaExistente ?? (await criarPessoa(ficha));
+      // O cadastro vai antes da triagem: um erro de campo na ficha para tudo
+      // antes de a entrada ser gravada.
+      const pessoa = pessoaExistente
+        ? await atualizarPessoa(pessoaExistente.id_pessoa, semSituacao(ficha))
+        : await criarPessoa(ficha);
       return criarTriagem({
         pessoa: pessoa.id_pessoa,
         data_hora_atendimento: new Date().toISOString(),
@@ -117,7 +91,6 @@ export function TriagemNova() {
   });
 
   const identificado = pessoaExistente !== null || cadastrandoNova;
-  const semUnidades = unidades.isSuccess && unidades.data.results.length === 0;
 
   function enviar(evento: React.FormEvent) {
     evento.preventDefault();
@@ -146,7 +119,9 @@ export function TriagemNova() {
               <BuscaPessoa
                 aoSelecionar={(p) => {
                   setPessoaExistente(p);
+                  setFicha(fichaDaPessoa(p));
                   setCadastrandoNova(false);
+                  setErros({});
                 }}
               />
               {!cadastrandoNova && (
@@ -171,7 +146,11 @@ export function TriagemNova() {
               </div>
               <button
                 type="button"
-                onClick={() => setPessoaExistente(null)}
+                onClick={() => {
+                  setPessoaExistente(null);
+                  setFicha(PESSOA_EM_BRANCO);
+                  setErros({});
+                }}
                 className="text-sm font-medium text-teal-800 underline"
               >
                 Trocar
@@ -181,247 +160,19 @@ export function TriagemNova() {
         </div>
       </Bloco>
 
-      {/* --- Passo 2: ficha SINAN, só para cadastro novo --- */}
-      {cadastrandoNova && pessoaExistente === null && (
-        <>
-          <Bloco titulo="2. Identificação (base SINAN)">
-            <Campo
-              id="nome_completo"
-              rotulo="Nome completo"
-              required
-              larguraClasse="sm:col-span-4"
-              value={ficha.nome_completo}
-              erro={erros.nome_completo}
-              onChange={(e) => alterarFicha("nome_completo", e.target.value)}
-            />
-            <Campo
-              id="data_nascimento"
-              rotulo="Data de nascimento"
-              type="date"
-              required
-              larguraClasse="sm:col-span-2"
-              value={ficha.data_nascimento}
-              erro={erros.data_nascimento}
-              onChange={(e) => alterarFicha("data_nascimento", e.target.value)}
-            />
-            <Selecao
-              id="sexo"
-              rotulo="Sexo"
-              required
-              larguraClasse="sm:col-span-2"
-              value={ficha.sexo}
-              erro={erros.sexo}
-              onChange={(e) => alterarFicha("sexo", e.target.value as Sexo)}
-            >
-              {opcoes(RotuloSexo).map((o) => (
-                <option key={o.valor} value={o.valor}>
-                  {o.rotulo}
-                </option>
-              ))}
-            </Selecao>
-            <Campo
-              id="cartao_sus"
-              rotulo="Cartão SUS"
-              inputMode="numeric"
-              maxLength={15}
-              larguraClasse="sm:col-span-2"
-              dica="15 dígitos. Pode ficar em branco."
-              value={ficha.cartao_sus ?? ""}
-              erro={erros.cartao_sus}
-              onChange={(e) =>
-                alterarFicha("cartao_sus", e.target.value.trim() === "" ? null : e.target.value)
-              }
-            />
-            <Campo
-              id="rg"
-              rotulo="RG"
-              larguraClasse="sm:col-span-2"
-              value={ficha.rg}
-              erro={erros.rg}
-              onChange={(e) => alterarFicha("rg", e.target.value)}
-            />
-            <Campo
-              id="telefone"
-              rotulo="Telefone"
-              larguraClasse="sm:col-span-3"
-              dica="Usado na busca ativa quando o retorno atrasa."
-              value={ficha.telefone}
-              erro={erros.telefone}
-              onChange={(e) => alterarFicha("telefone", e.target.value)}
-            />
-            <Campo
-              id="nome_mae"
-              rotulo="Nome da mãe"
-              larguraClasse="sm:col-span-3"
-              value={ficha.nome_mae}
-              erro={erros.nome_mae}
-              onChange={(e) => alterarFicha("nome_mae", e.target.value)}
-            />
-            <Campo
-              id="nome_pai"
-              rotulo="Nome do pai"
-              larguraClasse="sm:col-span-3"
-              value={ficha.nome_pai}
-              erro={erros.nome_pai}
-              onChange={(e) => alterarFicha("nome_pai", e.target.value)}
-            />
-            <Selecao
-              id="estado_civil"
-              rotulo="Estado civil"
-              larguraClasse="sm:col-span-2"
-              value={ficha.estado_civil}
-              erro={erros.estado_civil}
-              onChange={(e) => alterarFicha("estado_civil", e.target.value as EstadoCivil)}
-            >
-              {opcoes(RotuloEstadoCivil).map((o) => (
-                <option key={o.valor} value={o.valor}>
-                  {o.rotulo}
-                </option>
-              ))}
-            </Selecao>
-            <Selecao
-              id="cor"
-              rotulo="Cor/raça (IBGE)"
-              larguraClasse="sm:col-span-2"
-              value={ficha.cor}
-              erro={erros.cor}
-              onChange={(e) => alterarFicha("cor", e.target.value as Cor)}
-            >
-              {opcoes(RotuloCor).map((o) => (
-                <option key={o.valor} value={o.valor}>
-                  {o.rotulo}
-                </option>
-              ))}
-            </Selecao>
-            <Selecao
-              id="escolaridade"
-              rotulo="Escolaridade"
-              larguraClasse="sm:col-span-2"
-              value={ficha.escolaridade}
-              erro={erros.escolaridade}
-              onChange={(e) => alterarFicha("escolaridade", e.target.value as Escolaridade)}
-            >
-              {opcoes(RotuloEscolaridade).map((o) => (
-                <option key={o.valor} value={o.valor}>
-                  {o.rotulo}
-                </option>
-              ))}
-            </Selecao>
-
-            {ficha.sexo === Sexo.FEMININO && (
-              <>
-                <div className="sm:col-span-3">
-                  <Marcacao
-                    id="gestante"
-                    rotulo="Gestante"
-                    checked={ficha.gestante}
-                    onChange={(e) => {
-                      alterarFicha("gestante", e.target.checked);
-                      if (!e.target.checked) alterarFicha("trimestre_gestacao", null);
-                    }}
-                  />
-                </div>
-                {ficha.gestante && (
-                  <Selecao
-                    id="trimestre_gestacao"
-                    rotulo="Trimestre"
-                    larguraClasse="sm:col-span-3"
-                    value={ficha.trimestre_gestacao ?? ""}
-                    erro={erros.trimestre_gestacao}
-                    onChange={(e) =>
-                      alterarFicha(
-                        "trimestre_gestacao",
-                        e.target.value === "" ? null : (Number(e.target.value) as 1 | 2 | 3),
-                      )
-                    }
-                  >
-                    <option value="">—</option>
-                    <option value="1">1º trimestre</option>
-                    <option value="2">2º trimestre</option>
-                    <option value="3">3º trimestre</option>
-                  </Selecao>
-                )}
-              </>
-            )}
-          </Bloco>
-
-          <Bloco
-            titulo="3. Territorialização"
-            descricao="A UBS e o ACS são por onde a busca ativa acontece quando o paciente falta."
-          >
-            <Campo
-              id="endereco"
-              rotulo="Endereço"
-              larguraClasse="sm:col-span-4"
-              value={ficha.endereco}
-              erro={erros.endereco}
-              onChange={(e) => alterarFicha("endereco", e.target.value)}
-            />
-            <Campo
-              id="bairro"
-              rotulo="Bairro"
-              larguraClasse="sm:col-span-2"
-              value={ficha.bairro}
-              erro={erros.bairro}
-              onChange={(e) => alterarFicha("bairro", e.target.value)}
-            />
-            <Campo
-              id="municipio"
-              rotulo="Município"
-              larguraClasse="sm:col-span-3"
-              value={ficha.municipio}
-              erro={erros.municipio}
-              onChange={(e) => alterarFicha("municipio", e.target.value)}
-            />
-            <Campo
-              id="ponto_referencia"
-              rotulo="Ponto de referência"
-              larguraClasse="sm:col-span-3"
-              value={ficha.ponto_referencia}
-              erro={erros.ponto_referencia}
-              onChange={(e) => alterarFicha("ponto_referencia", e.target.value)}
-            />
-            <Selecao
-              id="unidade"
-              rotulo="UBS de referência"
-              required
-              larguraClasse="sm:col-span-3"
-              value={ficha.unidade}
-              erro={erros.unidade}
-              onChange={(e) => alterarFicha("unidade", e.target.value)}
-            >
-              <option value="">Selecione…</option>
-              {unidades.data?.results.map((u) => (
-                <option key={u.id_unidade} value={u.id_unidade}>
-                  {u.nome_unidade} — {u.bairro}
-                </option>
-              ))}
-            </Selecao>
-            <Campo
-              id="acs_referencia"
-              rotulo="ACS de referência"
-              larguraClasse="sm:col-span-3"
-              dica="Agente comunitário da microárea."
-              value={ficha.acs_referencia}
-              erro={erros.acs_referencia}
-              onChange={(e) => alterarFicha("acs_referencia", e.target.value)}
-            />
-            {semUnidades && (
-              <p className="sm:col-span-6 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                Nenhuma unidade de saúde cadastrada. Cadastre ao menos uma em{" "}
-                <a href="/admin/vigilancia/unidadesaude/add/" className="underline">
-                  /admin
-                </a>{" "}
-                antes de registrar entradas.
-              </p>
-            )}
-          </Bloco>
-        </>
+      {/* --- Passos 2 e 3: ficha SINAN — nova, ou a existente para conferir --- */}
+      {identificado && (
+        <FichaCadastral
+          ficha={ficha}
+          alterar={alterarFicha}
+          erros={erros}
+          numeroInicial={2}
+        />
       )}
 
-      {/* --- Passo 3: a triagem em si --- */}
+      {/* --- Passo 4: a triagem em si --- */}
       {identificado && (
-        <Bloco titulo={cadastrandoNova ? "4. Triagem" : "2. Triagem"}>
+        <Bloco titulo="4. Triagem">
           <Selecao
             id="origem_encaminhamento"
             rotulo="Origem do encaminhamento"

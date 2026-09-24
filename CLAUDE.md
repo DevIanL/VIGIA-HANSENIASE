@@ -220,6 +220,9 @@ Estas não podem ser simplificadas, adiadas nem "otimizadas" em nenhuma sessão.
    `classificacao` é `read_only` na API. A conversão do contato vive em
    `aplicar_resultado_teste_rapido` (reagente → `MONITORAMENTO`) e
    `converter_contato_com_sintomas` (sintoma → `SUSPEITO`). Reagente **nunca** vira paciente.
+   Contato novo é cadastrado pela Vigilância (`POST /api/contatos/cadastrar/`), nunca pela
+   recepção: nasce `CONTATO` (em vigilância, não suspeito), com o vínculo na mesma transação.
+   `CONTATO` fica fora de `STATUS_ABERTOS_A_TRIAGEM` — descartar no balcão não o tira da árvore.
 6. **GIF é calculado, nunca digitado.** O Grau de Incapacidade Física (0, 1 ou 2) sai
    matematicamente da Avaliação Neurológica Simplificada, e `grau_incapacidade_maior` é o maior
    valor entre olhos, mãos e pés.
@@ -262,3 +265,4 @@ Anotadas para não serem inventadas. Perguntar quando a tarefa correspondente ch
 | Limiar de normalidade dos monofilamentos — adotei **verde** para a mão e **azul** para o pé (`LIMIAR_NORMAL_MAO` / `LIMIAR_NORMAL_PE` em `ans.py`). É o único ponto que a tabela de critérios do MS não fixa numericamente | cálculo do GIF |
 | Esquema terapêutico: PQT-U (esquema único atual) ou PQT clássico PB/MB, e a lista de tipos de cartela | Tarefas 1.4 e 4.6 |
 | Validade da validação de planejamento familiar — adotei **mês-calendário** (`mes_referencia` normalizado para o dia 1). As datas do exame e da aplicação ficam gravadas, então migrar para 30 dias corridos é só trocar a consulta | Tarefa 4.6 |
+| Contato só pode ser diagnosticado após 12 meses de monitoramento? Levantado pelo usuário; **hoje não há bloqueio** — sintoma leva a `SUSPEITO` a qualquer momento. Confirmar com a equipe antes de travar a ficha SINAN | árvore de contatos |

@@ -93,9 +93,14 @@ class Pessoa(models.Model):
         `DESCARTADO` e `POS_ALTA` não constam nos exemplos do dicionário, mas o
         minimundo exige os dois: o caso descartado continua no banco só para
         estatística (Fase 1) e o curado entra no controle quinquenal (Fase 5).
+
+        `CONTATO` é quem entra pela árvore de contatos de um paciente: está em
+        vigilância, não sob suspeita. Reagente o leva a `MONITORAMENTO`; sintoma
+        clínico, a `SUSPEITO`.
         """
 
         SUSPEITO = "SUSPEITO", "Suspeito"
+        CONTATO = "CONTATO", "Contato em vigilância"
         EM_TRATAMENTO = "EM_TRATAMENTO", "Em tratamento"
         MONITORAMENTO = "MONITORAMENTO", "Monitoramento de contato"
         DESCARTADO = "DESCARTADO", "Descartado"

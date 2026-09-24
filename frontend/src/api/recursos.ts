@@ -33,6 +33,7 @@ import type {
   PayloadAtendimentoMultidisciplinar,
   PayloadAvaliacaoClinica,
   PayloadAvaliacaoNeurologica,
+  PayloadCadastroContato,
   PayloadConfirmacaoDiagnostico,
   PayloadLesao,
   PayloadMonitoramentoContato,
@@ -287,6 +288,10 @@ export const listarContatos = (
 export const criarVinculoContato = (
   dados: PayloadVinculoContato,
 ): Promise<IVinculoContato> => api.criar<IVinculoContato>("/contatos/", dados);
+
+/** Cadastra a pessoa já como contato do paciente índice, numa transação só. */
+export const cadastrarContato = (dados: PayloadCadastroContato): Promise<IVinculoContato> =>
+  api.criar<IVinculoContato>("/contatos/cadastrar/", dados);
 
 export const atualizarVinculoContato = (
   id: UUID,

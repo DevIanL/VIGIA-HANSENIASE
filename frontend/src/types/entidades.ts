@@ -558,6 +558,13 @@ export type PayloadVinculoContato = Omit<
   IVinculoContato,
   "id_possui_contato" | "paciente_indice_nome" | "contato_nome"
 >;
+/**
+ * Cadastro de contato novo pela árvore (`POST /api/contatos/cadastrar/`): a ficha da
+ * pessoa mais os campos do vínculo, num corpo só. Sem `status_geral` — a API grava
+ * `CONTATO` e ignora qualquer situação enviada.
+ */
+export type PayloadCadastroContato = Omit<PayloadPessoa, "status_geral"> &
+  Pick<PayloadVinculoContato, "paciente_indice" | "grau_parentesco" | "tipo_contato">;
 export type PayloadMonitoramentoContato = Omit<
   IMonitoramentoContato,
   "id_monitoramento" | "pessoa_nome"

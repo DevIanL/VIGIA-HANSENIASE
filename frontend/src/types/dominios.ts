@@ -111,6 +111,7 @@ export const RotuloEscolaridade: Record<Escolaridade, string> = {
  */
 export const StatusGeral = {
   SUSPEITO: "SUSPEITO",
+  CONTATO: "CONTATO",
   EM_TRATAMENTO: "EM_TRATAMENTO",
   MONITORAMENTO: "MONITORAMENTO",
   DESCARTADO: "DESCARTADO",
@@ -122,6 +123,7 @@ export const StatusGeral = {
 export type StatusGeral = (typeof StatusGeral)[keyof typeof StatusGeral];
 export const RotuloStatusGeral: Record<StatusGeral, string> = {
   SUSPEITO: "Suspeito",
+  CONTATO: "Contato em vigilância",
   EM_TRATAMENTO: "Em tratamento",
   MONITORAMENTO: "Monitoramento de contato",
   DESCARTADO: "Descartado",

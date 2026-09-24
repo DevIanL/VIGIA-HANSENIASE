@@ -20,10 +20,12 @@ from vigilancia.models import (
 
 #: Situações em que a triagem ainda pode decidir o rumo da pessoa.
 #:
-#: Quem já está em tratamento, em monitoramento de contato ou em controle pós-alta
-#: **não retrocede** por causa de um desfecho de recepção. Um paciente em PQT que
-#: chega com uma queixa descartada continua em PQT; rebaixá-lo para "descartado" o
-#: apagaria do motor de alertas e o mandaria para o abandono silencioso.
+#: Quem já está em tratamento, em vigilância ou monitoramento de contato, ou em
+#: controle pós-alta **não retrocede** por causa de um desfecho de recepção. Um
+#: paciente em PQT que chega com uma queixa descartada continua em PQT; rebaixá-lo
+#: para "descartado" o apagaria do motor de alertas e o mandaria para o abandono
+#: silencioso. Pelo mesmo motivo, um contato descartado no balcão sairia da
+#: vigilância da casa do paciente índice.
 STATUS_ABERTOS_A_TRIAGEM = frozenset(
     {
         Pessoa.StatusGeral.SUSPEITO,
@@ -132,6 +134,25 @@ def aplicar_situacao_do_tratamento(pessoa: Pessoa) -> bool:
 ANOS_ATE_RECIDIVA: int = 5
 
 
+#: Situações de onde o teste reagente leva ao monitoramento preventivo: o contato
+#: cadastrado pela árvore (`CONTATO`) e o que entrou antes pela recepção (`SUSPEITO`).
+STATUS_QUE_ENTRAM_EM_MONITORAMENTO = frozenset(
+    {
+        Pessoa.StatusGeral.CONTATO,
+        Pessoa.StatusGeral.SUSPEITO,
+    }
+)
+
+#: Situações de contato de onde o sintoma clínico devolve a pessoa à triagem. Vale
+#: também para o contato ainda não testado: quem adoece é investigado, reagente ou não.
+STATUS_DE_CONTATO_EM_VIGILANCIA = frozenset(
+    {
+        Pessoa.StatusGeral.CONTATO,
+        Pessoa.StatusGeral.MONITORAMENTO,
+    }
+)
+
+
 def aplicar_resultado_teste_rapido(vinculo: PossuiContato) -> bool:
     """Coloca o contato em monitoramento preventivo quando o teste é reagente.
 
@@ -144,7 +165,7 @@ def aplicar_resultado_teste_rapido(vinculo: PossuiContato) -> bool:
     contato = vinculo.contato
     if vinculo.resultado_teste_rapido != PossuiContato.ResultadoTesteRapido.REAGENTE:
         return False
-    if contato.status_geral != Pessoa.StatusGeral.SUSPEITO:
+    if contato.status_geral not in STATUS_QUE_ENTRAM_EM_MONITORAMENTO:
         # Quem já é paciente, já teve alta ou já está monitorado não retrocede.
         return False
 
@@ -156,14 +177,14 @@ def aplicar_resultado_teste_rapido(vinculo: PossuiContato) -> bool:
 def converter_contato_com_sintomas(monitoramento: MonitoramentoContato) -> bool:
     """Devolve à triagem o contato que passou a apresentar sintomas.
 
-    Este é o único caminho de conversão: o contato monitorado vira `SUSPEITO` e entra
-    na fila de investigação como qualquer outro. O diagnóstico continua sendo decidido
-    na avaliação clínica, não aqui.
+    Este é o único caminho de conversão: o contato em vigilância ou monitorado vira
+    `SUSPEITO` e entra na fila de investigação como qualquer outro. O diagnóstico
+    continua sendo decidido na avaliação clínica, não aqui.
     """
     pessoa = monitoramento.pessoa
     if not monitoramento.apresentou_sintomas:
         return False
-    if pessoa.status_geral != Pessoa.StatusGeral.MONITORAMENTO:
+    if pessoa.status_geral not in STATUS_DE_CONTATO_EM_VIGILANCIA:
         return False
 
     pessoa.status_geral = Pessoa.StatusGeral.SUSPEITO

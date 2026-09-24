@@ -19,11 +19,13 @@ from __future__ import annotations
 from datetime import date
 
 from django.contrib.auth import authenticate, login, logout
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import permissions, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -81,6 +83,7 @@ from vigilancia.serializers import (
     AtendimentoTriagemSerializer,
     AvaliacaoClinicaSerializer,
     AvaliacaoNeurologicaSerializer,
+    CadastroContatoSerializer,
     ConfirmacaoDiagnosticoSerializer,
     InvestigacaoLaboratorialSerializer,
     LesaoSerializer,
@@ -298,6 +301,33 @@ class PossuiContatoViewSet(viewsets.ModelViewSet[PossuiContato]):
 
     def perform_update(self, serializer: BaseSerializer[PossuiContato]) -> None:
         aplicar_resultado_teste_rapido(serializer.save())
+
+    @action(detail=False, methods=["post"], url_path="cadastrar")
+    def cadastrar(self, request: Request) -> Response:
+        """Cadastra uma pessoa nova já como contato do paciente índice.
+
+        Contato não passa pela recepção: lá ele entraria como `SUSPEITO`, e quem
+        está na árvore de um paciente está em vigilância, não sob suspeita. A pessoa
+        nasce `CONTATO` e o vínculo é criado na mesma transação — se um dos dois
+        falhar, nada é gravado e não sobra cadastro solto fora da árvore.
+        """
+        entrada = CadastroContatoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        dados = dict(entrada.validated_data)
+        paciente_indice = dados.pop("paciente_indice")
+        grau_parentesco = dados.pop("grau_parentesco")
+        tipo_contato = dados.pop("tipo_contato")
+
+        with transaction.atomic():
+            contato = Pessoa.objects.create(**dados, status_geral=Pessoa.StatusGeral.CONTATO)
+            vinculo = PossuiContato.objects.create(
+                paciente_indice=paciente_indice,
+                contato=contato,
+                grau_parentesco=grau_parentesco,
+                tipo_contato=tipo_contato,
+            )
+
+        return Response(PossuiContatoSerializer(vinculo).data, status=status.HTTP_201_CREATED)
 
 
 class ValidacaoPlanejamentoFamiliarViewSet(

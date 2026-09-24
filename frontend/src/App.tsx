@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 
 import { sessao as apiSessao } from "./api/recursos";
+import { AVALIACOES, type CaminhoAvaliacao } from "./avaliacoes";
 import { Layout } from "./componentes/Layout";
 import { Dashboard } from "./paginas/Dashboard";
 import { Farmacia } from "./paginas/Farmacia";
@@ -22,9 +23,19 @@ import { AbaMultidisciplinar } from "./paginas/prontuario/AbaMultidisciplinar";
 import { AbaNeurologica } from "./paginas/prontuario/AbaNeurologica";
 import { AbaVigilancia } from "./paginas/prontuario/AbaVigilancia";
 import { Recepcao } from "./paginas/Recepcao";
+import { SelecaoPaciente } from "./paginas/SelecaoPaciente";
 import { TriagemEdicao } from "./paginas/TriagemEdicao";
 import { TriagemNova } from "./paginas/TriagemNova";
 import type { ISessao } from "./types";
+
+/** Tela de cada avaliação — as mesmas abas do prontuário completo. */
+const TELA_DA_AVALIACAO: Record<CaminhoAvaliacao, () => React.ReactNode> = {
+  "avaliacao-clinica": AbaAvaliacaoClinica,
+  neurologica: AbaNeurologica,
+  diagnostico: AbaDiagnostico,
+  multidisciplinar: AbaMultidisciplinar,
+  vigilancia: AbaVigilancia,
+};
 
 function Centralizado({ children }: { children: React.ReactNode }) {
   return (
@@ -61,6 +72,22 @@ export default function App() {
 
   const sessao = consulta.data;
 
+  /**
+   * Volta ao login sem recarregar a página.
+   *
+   * `cliente.clear()` não serve: apaga o cache sem notificar o `useQuery` acima, que
+   * continua segurando a sessão autenticada. Gravar a sessão deslogada re-renderiza
+   * o App; o resto do cache é descartado para o próximo usuário não ver dados do anterior.
+   */
+  function aoSair() {
+    cliente.setQueryData<ISessao>(["sessao"], {
+      autenticado: false,
+      usuario: null,
+      perfis: [],
+    });
+    cliente.removeQueries({ predicate: (q) => q.queryKey[0] !== "sessao" });
+  }
+
   if (!sessao.autenticado) {
     return (
       <Login aoEntrar={(nova: ISessao) => cliente.setQueryData(["sessao"], nova)} />
@@ -71,7 +98,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route
-          element={<Layout sessao={sessao} aoSair={() => cliente.clear()} />}
+          element={<Layout sessao={sessao} aoSair={aoSair} />}
         >
           <Route index element={<Dashboard />} />
           <Route path="recepcao" element={<Recepcao />} />
@@ -86,6 +113,28 @@ export default function App() {
             <Route path="multidisciplinar" element={<AbaMultidisciplinar />} />
             <Route path="vigilancia" element={<AbaVigilancia />} />
           </Route>
+          {AVALIACOES.map(({ caminho, rotulo }) => {
+            const Tela = TELA_DA_AVALIACAO[caminho];
+            return [
+              <Route
+                key={caminho}
+                path={caminho}
+                element={<SelecaoPaciente key={caminho} caminho={caminho} rotulo={rotulo} />}
+              />,
+              <Route
+                key={`${caminho}/:id`}
+                path={`${caminho}/:id`}
+                element={
+                  <Prontuario
+                    key={caminho}
+                    avaliacao={{ rotulo, voltarPara: `/${caminho}` }}
+                  />
+                }
+              >
+                <Route index element={<Tela />} />
+              </Route>,
+            ];
+          })}
           <Route
             path="*"
             element={<p className="text-slate-500">Tela ainda não construída.</p>}

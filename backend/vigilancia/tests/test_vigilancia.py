@@ -21,6 +21,7 @@ from django.utils import timezone
 
 from vigilancia.models import (
     AcompanhamentoPosAlta,
+    AtendimentoTriagem,
     ConfirmacaoDiagnostico,
     MonitoramentoContato,
     Pessoa,
@@ -30,6 +31,7 @@ from vigilancia.models import (
 )
 from vigilancia.regras import (
     ANOS_ATE_RECIDIVA,
+    aplicar_desfecho_triagem,
     aplicar_resultado_teste_rapido,
     classificar_reacao,
     converter_contato_com_sintomas,
@@ -194,6 +196,100 @@ def test_regra_do_contato_vale_pela_api(unidade: UnidadeSaude) -> None:
     )
     contato.refresh_from_db()
     assert contato.status_geral == Pessoa.StatusGeral.SUSPEITO
+
+
+# ------------------------------------------- Contato cadastrado pela árvore
+
+
+def test_contato_em_vigilancia_reagente_vai_para_monitoramento(unidade: UnidadeSaude) -> None:
+    indice = nova(unidade, "Indice", Pessoa.StatusGeral.EM_TRATAMENTO)
+    contato = nova(unidade, "Contato", Pessoa.StatusGeral.CONTATO)
+
+    assert aplicar_resultado_teste_rapido(
+        vincular(indice, contato, PossuiContato.ResultadoTesteRapido.REAGENTE)
+    )
+    contato.refresh_from_db()
+    assert contato.status_geral == Pessoa.StatusGeral.MONITORAMENTO
+
+
+def test_contato_em_vigilancia_com_sintoma_volta_a_triagem(unidade: UnidadeSaude) -> None:
+    contato = nova(unidade, "Contato", Pessoa.StatusGeral.CONTATO)
+    monitoramento = MonitoramentoContato.objects.create(
+        pessoa=contato, data_avaliacao=HOJE, mes_acompanhamento=3, apresentou_sintomas=True
+    )
+
+    assert converter_contato_com_sintomas(monitoramento)
+    contato.refresh_from_db()
+    assert contato.status_geral == Pessoa.StatusGeral.SUSPEITO
+
+
+def test_triagem_descartada_nao_tira_o_contato_da_vigilancia(unidade: UnidadeSaude) -> None:
+    contato = nova(unidade, "Contato", Pessoa.StatusGeral.CONTATO)
+    triagem = AtendimentoTriagem.objects.create(
+        pessoa=contato, desfecho=AtendimentoTriagem.Desfecho.DESCARTADO
+    )
+
+    assert aplicar_desfecho_triagem(triagem) is False
+    contato.refresh_from_db()
+    assert contato.status_geral == Pessoa.StatusGeral.CONTATO
+
+
+@pytest.fixture
+def cliente_api(db: None) -> Client:
+    User.objects.create_user("arvore", password="x")
+    cliente = Client(headers={"accept": "application/json"})
+    assert cliente.login(username="arvore", password="x")
+    return cliente
+
+
+def corpo_de_contato_novo(indice: Pessoa, unidade: UnidadeSaude) -> dict[str, object]:
+    return {
+        "paciente_indice": str(indice.pk),
+        "grau_parentesco": "FILHO",
+        "tipo_contato": "DOMICILIAR",
+        "nome_completo": "Filho do Indice",
+        "data_nascimento": "2012-05-10",
+        "sexo": "M",
+        "unidade": str(unidade.pk),
+        # O cliente tenta escolher a situação; a API deve ignorar.
+        "status_geral": "EM_TRATAMENTO",
+    }
+
+
+def test_cadastro_de_contato_cria_pessoa_em_vigilancia_e_vinculo(
+    unidade: UnidadeSaude, cliente_api: Client
+) -> None:
+    indice = nova(unidade, "Indice", Pessoa.StatusGeral.EM_TRATAMENTO)
+
+    resposta = cliente_api.post(
+        "/api/contatos/cadastrar/",
+        corpo_de_contato_novo(indice, unidade),
+        content_type="application/json",
+    )
+
+    assert resposta.status_code == 201, resposta.content
+    contato = Pessoa.objects.get(nome_completo="Filho do Indice")
+    assert contato.status_geral == Pessoa.StatusGeral.CONTATO
+    vinculo = PossuiContato.objects.get(paciente_indice=indice, contato=contato)
+    assert vinculo.grau_parentesco == PossuiContato.GrauParentesco.FILHO
+    assert resposta.json()["id_possui_contato"] == str(vinculo.pk)
+
+
+def test_cadastro_de_contato_invalido_nao_grava_nada(
+    unidade: UnidadeSaude, cliente_api: Client
+) -> None:
+    indice = nova(unidade, "Indice", Pessoa.StatusGeral.EM_TRATAMENTO)
+    corpo = corpo_de_contato_novo(indice, unidade)
+    corpo["nome_completo"] = ""
+
+    resposta = cliente_api.post(
+        "/api/contatos/cadastrar/", corpo, content_type="application/json"
+    )
+
+    assert resposta.status_code == 400
+    assert "nome_completo" in resposta.json(), "erro plano, sob o campo da ficha"
+    assert Pessoa.objects.count() == 1, "nenhuma pessoa solta foi criada"
+    assert PossuiContato.objects.count() == 0
 
 
 # ------------------------------------------------------ Reação x recidiva

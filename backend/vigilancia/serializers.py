@@ -324,6 +324,34 @@ class PossuiContatoSerializer(serializers.ModelSerializer[PossuiContato]):
         )
 
 
+class CadastroContatoSerializer(PessoaSerializer):
+    """Entrada do cadastro de contato novo pela árvore do paciente índice.
+
+    Corpo plano: os campos da pessoa mais os três do vínculo. Os erros de validação
+    saem no mesmo formato do cadastro de pessoa, para a tela os mostrar sob cada campo.
+
+    `status_geral` é somente leitura: quem entra por aqui é sempre `CONTATO`, e a
+    situação nunca é digitada pelo cliente.
+    """
+
+    paciente_indice = serializers.PrimaryKeyRelatedField(queryset=Pessoa.objects.all())
+    grau_parentesco = serializers.ChoiceField(choices=PossuiContato.GrauParentesco.choices)
+    tipo_contato = serializers.ChoiceField(
+        choices=PossuiContato.TipoContato.choices,
+        default=PossuiContato.TipoContato.DOMICILIAR,
+    )
+
+    class Meta:
+        model = Pessoa
+        fields = (
+            *PessoaSerializer.Meta.fields,
+            "paciente_indice",
+            "grau_parentesco",
+            "tipo_contato",
+        )
+        read_only_fields = ("status_geral",)
+
+
 class ValidacaoPlanejamentoFamiliarSerializer(
     serializers.ModelSerializer[ValidacaoPlanejamentoFamiliar]
 ):

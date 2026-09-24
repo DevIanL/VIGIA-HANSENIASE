@@ -8,14 +8,19 @@
  * Ele coloca o contato em vigilância preventiva; só o sintoma clínico o devolve à
  * triagem. A tela diz isso em voz alta porque é uma confusão fácil de cometer no
  * balcão, e o backend a aplica de qualquer forma.
+ *
+ * O contato novo é cadastrado aqui, e não na recepção: lá ele entraria como
+ * suspeito. Por aqui ele nasce `CONTATO`, com o vínculo gravado na mesma transação.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
+import { ErroApi } from "../../api/cliente";
 import {
   atualizarVinculoContato,
+  cadastrarContato,
   criarVinculoContato,
   listarAcompanhamentosPosAlta,
   listarConfirmacoes,
@@ -26,8 +31,10 @@ import {
   registrarMonitoramento,
   registrarReacao,
 } from "../../api/recursos";
+import { fichaDeContato, semSituacao } from "../../cadastroPessoa";
 import { BuscaPessoa } from "../../componentes/BuscaPessoa";
 import { Bloco, Campo, Marcacao, Selecao } from "../../componentes/campos";
+import { FichaCadastral } from "../../componentes/FichaCadastral";
 import { contar, formatarData } from "../../formato";
 import {
   DesfechoConduta,
@@ -47,7 +54,10 @@ import {
   TipoContato,
   TipoReacao,
   opcoes,
+  type IErroValidacao,
+  type IPessoa,
   type IVinculoContato,
+  type PayloadPessoa,
 } from "../../types";
 import { usePacienteDoProntuario } from "../contextoProntuario";
 
@@ -255,21 +265,42 @@ function CartaoContato({ vinculo }: { vinculo: IVinculoContato }) {
   );
 }
 
-function SecaoContatos({ paciente }: { paciente: string }) {
+/** Mensagem de uma falha que não é de campo — rede, permissão, erro do servidor. */
+function mensagemDeFalha(falha: Error | null): string | null {
+  if (falha === null) return null;
+  if (falha instanceof ErroApi && falha.errosDeCampo !== null) return null;
+  return falha.message;
+}
+
+function SecaoContatos({ paciente }: { paciente: IPessoa }) {
   const cliente = useQueryClient();
   const [novo, setNovo] = useState(false);
+  const [cadastrando, setCadastrando] = useState(false);
   const [parentesco, setParentesco] = useState<GrauParentesco>(GrauParentesco.CONJUGE);
   const [tipo, setTipo] = useState<TipoContato>(TipoContato.DOMICILIAR);
+  const [ficha, setFicha] = useState<PayloadPessoa>(() => fichaDeContato(paciente));
+  const [erros, setErros] = useState<IErroValidacao>({});
+
+  function alterarFicha<K extends keyof PayloadPessoa>(campo: K, valor: PayloadPessoa[K]) {
+    setFicha((atual) => ({ ...atual, [campo]: valor }));
+  }
+
+  function fechar() {
+    setNovo(false);
+    setCadastrando(false);
+    setFicha(fichaDeContato(paciente));
+    setErros({});
+  }
 
   const contatos = useQuery({
-    queryKey: ["contatos", paciente],
-    queryFn: () => listarContatos(paciente),
+    queryKey: ["contatos", paciente.id_pessoa],
+    queryFn: () => listarContatos(paciente.id_pessoa),
   });
 
   const vincular = useMutation({
     mutationFn: (contato: string) =>
       criarVinculoContato({
-        paciente_indice: paciente,
+        paciente_indice: paciente.id_pessoa,
         contato,
         grau_parentesco: parentesco,
         tipo_contato: tipo,
@@ -278,10 +309,29 @@ function SecaoContatos({ paciente }: { paciente: string }) {
         desfecho_conduta: "",
       }),
     onSuccess: async () => {
-      setNovo(false);
+      fechar();
       await cliente.invalidateQueries();
     },
   });
+
+  const cadastrar = useMutation({
+    mutationFn: () =>
+      cadastrarContato({
+        ...semSituacao(ficha),
+        paciente_indice: paciente.id_pessoa,
+        grau_parentesco: parentesco,
+        tipo_contato: tipo,
+      }),
+    onSuccess: async () => {
+      fechar();
+      await cliente.invalidateQueries();
+    },
+    onError: (falha) => {
+      setErros(falha instanceof ErroApi ? (falha.errosDeCampo ?? {}) : {});
+    },
+  });
+
+  const falha = mensagemDeFalha(vincular.error ?? cadastrar.error);
 
   const lista = contatos.data?.results ?? [];
 
@@ -336,16 +386,66 @@ function SecaoContatos({ paciente }: { paciente: string }) {
               ))}
             </Selecao>
           </div>
-          <BuscaPessoa aoSelecionar={(p) => vincular.mutate(p.id_pessoa)} />
-          <p className="text-xs text-slate-500">
-            O contato precisa ter cadastro. Se ainda não tiver, registre-o primeiro na
-            Recepção.
-          </p>
-          <button
-            type="button"
-            onClick={() => setNovo(false)}
-            className="text-sm text-slate-600 underline"
-          >
+          {cadastrando ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setErros({});
+                cadastrar.mutate();
+              }}
+              className="space-y-4"
+            >
+              <p className="rounded-md bg-cyan-50 px-3 py-2 text-xs text-cyan-900">
+                O contato entra como <strong>contato em vigilância</strong> — não como
+                suspeito. Endereço, UBS e ACS vêm da casa de {paciente.nome_completo};
+                corrija se for contato social.
+              </p>
+              <FichaCadastral
+                ficha={ficha}
+                alterar={alterarFicha}
+                erros={erros}
+                numeroInicial={1}
+              />
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={cadastrar.isPending}
+                  className="rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+                >
+                  {cadastrar.isPending ? "Gravando…" : "Cadastrar e vincular"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCadastrando(false);
+                    setErros({});
+                  }}
+                  className="text-sm text-slate-600 underline"
+                >
+                  Voltar à busca
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <BuscaPessoa aoSelecionar={(p) => vincular.mutate(p.id_pessoa)} />
+              <button
+                type="button"
+                onClick={() => setCadastrando(true)}
+                className="rounded-md border border-teal-600 px-3 py-1.5 text-sm font-medium text-teal-700 transition hover:bg-teal-50"
+              >
+                Não encontrei — cadastrar novo contato
+              </button>
+            </>
+          )}
+
+          {falha !== null && (
+            <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+              {falha}
+            </p>
+          )}
+
+          <button type="button" onClick={fechar} className="text-sm text-slate-600 underline">
             Cancelar
           </button>
         </div>
@@ -631,7 +731,7 @@ export function AbaVigilancia() {
 
   return (
     <div className="space-y-8">
-      <SecaoContatos paciente={paciente.id_pessoa} />
+      <SecaoContatos key={paciente.id_pessoa} paciente={paciente} />
       <hr className="border-slate-200" />
       <SecaoReacoes paciente={paciente.id_pessoa} />
       <hr className="border-slate-200" />

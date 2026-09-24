@@ -8,10 +8,14 @@
  * O prontuário é um só, por paciente. Serviço Social, Fisioterapia e Psicologia
  * escrevem aqui dentro em vez de manterem fichas paralelas — é o que o minimundo
  * chama de visão 360°.
+ *
+ * Com `avaliacao`, a mesma moldura serve às abas de avaliação do painel lateral:
+ * mostra só a avaliação escolhida, sem as abas internas, com o caminho de volta
+ * para a lista de pacientes daquela avaliação.
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { NavLink, Outlet, useParams } from "react-router-dom";
+import { Link, NavLink, Outlet, useParams } from "react-router-dom";
 
 import { obterPessoa } from "../api/recursos";
 import { formatarData } from "../formato";
@@ -34,7 +38,12 @@ function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {
   );
 }
 
-export function Prontuario() {
+export function Prontuario({
+  avaliacao,
+}: {
+  /** Modo avaliação única: esconde as abas internas. */
+  avaliacao?: { rotulo: string; voltarPara: string };
+} = {}) {
   const { id = "" } = useParams();
   const pessoa = useQuery({
     queryKey: ["pessoa", id],
@@ -55,6 +64,26 @@ export function Prontuario() {
 
   return (
     <div className="space-y-6">
+      {avaliacao && (
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <div className="flex flex-wrap items-baseline gap-3">
+            <h2 className="text-lg font-semibold text-teal-800">{avaliacao.rotulo}</h2>
+            <Link
+              to={avaliacao.voltarPara}
+              className="text-sm font-medium text-teal-700 underline"
+            >
+              Trocar paciente
+            </Link>
+          </div>
+          <Link
+            to={`/pacientes/${p.id_pessoa}`}
+            className="text-sm text-slate-500 underline hover:text-slate-700"
+          >
+            Abrir prontuário completo
+          </Link>
+        </div>
+      )}
+
       <header className="rounded-xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -77,24 +106,26 @@ export function Prontuario() {
         </dl>
       </header>
 
-      <nav className="flex gap-1 border-b border-slate-200">
-        {ABAS.map((aba) => (
-          <NavLink
-            key={aba.rotulo}
-            to={aba.para}
-            end={aba.fim}
-            className={({ isActive }) =>
-              `-mb-px border-b-2 px-4 py-2 text-sm font-medium transition ${
-                isActive
-                  ? "border-teal-700 text-teal-800"
-                  : "border-transparent text-slate-600 hover:text-slate-900"
-              }`
-            }
-          >
-            {aba.rotulo}
-          </NavLink>
-        ))}
-      </nav>
+      {!avaliacao && (
+        <nav className="flex gap-1 border-b border-slate-200">
+          {ABAS.map((aba) => (
+            <NavLink
+              key={aba.rotulo}
+              to={aba.para}
+              end={aba.fim}
+              className={({ isActive }) =>
+                `-mb-px border-b-2 px-4 py-2 text-sm font-medium transition ${
+                  isActive
+                    ? "border-teal-700 text-teal-800"
+                    : "border-transparent text-slate-600 hover:text-slate-900"
+                }`
+              }
+            >
+              {aba.rotulo}
+            </NavLink>
+          ))}
+        </nav>
+      )}
 
       <Outlet context={p} />
     </div>

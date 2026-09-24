@@ -1,14 +1,15 @@
 /**
  * Correção de uma entrada já registrada.
  *
- * Só os campos da triagem são editáveis aqui — os dados da pessoa pertencem ao
- * cadastro, não ao atendimento do dia. Trocar o desfecho reaplica a regra no
- * backend: um caso descartado por engano volta a ser suspeito, e vice-versa.
+ * Edita o cadastro da pessoa (identificação e territorialização) e os campos da
+ * triagem. Trocar o desfecho reaplica a regra no backend: um caso descartado por
+ * engano volta a ser suspeito, e vice-versa. A situação da pessoa nunca é enviada —
+ * ela é derivada pelo backend.
  *
- * O formulário é um componente à parte que só monta depois de a triagem chegar, e
- * inicializa o estado direto dos dados. Espelhar o servidor no estado local com um
- * `useEffect` renderizaria uma vez com o formulário vazio e criaria uma janela em
- * que o profissional poderia digitar sobre valores prestes a ser sobrescritos.
+ * O formulário é um componente à parte que só monta depois de a triagem e a pessoa
+ * chegarem, e inicializa o estado direto dos dados. Espelhar o servidor no estado
+ * local com um `useEffect` renderizaria uma vez com o formulário vazio e criaria uma
+ * janela em que o profissional poderia digitar sobre valores prestes a ser sobrescritos.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,8 +17,10 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { ErroApi } from "../api/cliente";
-import { atualizarTriagem, obterTriagem } from "../api/recursos";
+import { atualizarPessoa, atualizarTriagem, obterPessoa, obterTriagem } from "../api/recursos";
 import { AreaTexto, Bloco, Selecao } from "../componentes/campos";
+import { fichaDaPessoa, semSituacao } from "../cadastroPessoa";
+import { FichaCadastral } from "../componentes/FichaCadastral";
 import { formatarData } from "../formato";
 import {
   DesfechoTriagem,
@@ -26,31 +29,49 @@ import {
   RotuloOrigemEncaminhamento,
   opcoes,
   type IErroValidacao,
+  type IPessoa,
   type ITriagem,
+  type PayloadPessoa,
 } from "../types";
 
-function Formulario({ triagem }: { triagem: ITriagem }) {
+function Formulario({ triagem, pessoa }: { triagem: ITriagem; pessoa: IPessoa }) {
   const navegar = useNavigate();
   const cliente = useQueryClient();
 
+  const [ficha, setFicha] = useState<PayloadPessoa>(() => fichaDaPessoa(pessoa));
   const [origem, setOrigem] = useState<OrigemEncaminhamento>(triagem.origem_encaminhamento);
   const [desfecho, setDesfecho] = useState<DesfechoTriagem>(triagem.desfecho);
   const [observacoes, setObservacoes] = useState(triagem.observacoes_iniciais);
   const [erros, setErros] = useState<IErroValidacao>({});
+  const [falhaGeral, setFalhaGeral] = useState<string | null>(null);
+
+  function alterarFicha<K extends keyof PayloadPessoa>(campo: K, valor: PayloadPessoa[K]) {
+    setFicha((atual) => ({ ...atual, [campo]: valor }));
+  }
 
   const salvar = useMutation({
-    mutationFn: () =>
-      atualizarTriagem(triagem.id_triagem, {
+    mutationFn: async () => {
+      await atualizarPessoa(pessoa.id_pessoa, semSituacao(ficha));
+      return atualizarTriagem(triagem.id_triagem, {
         origem_encaminhamento: origem,
         desfecho,
         observacoes_iniciais: observacoes,
-      }),
+      });
+    },
     onSuccess: async () => {
       await cliente.invalidateQueries();
       navegar("/recepcao");
     },
     onError: (falha) => {
-      setErros(falha instanceof ErroApi ? (falha.errosDeCampo ?? {}) : {});
+      if (falha instanceof ErroApi && falha.errosDeCampo !== null) {
+        setErros(falha.errosDeCampo);
+        setFalhaGeral(null);
+      } else {
+        setErros({});
+        setFalhaGeral(
+          falha instanceof Error ? falha.message : "Não foi possível gravar as alterações.",
+        );
+      }
     },
   });
 
@@ -59,6 +80,7 @@ function Formulario({ triagem }: { triagem: ITriagem }) {
       onSubmit={(e) => {
         e.preventDefault();
         setErros({});
+        setFalhaGeral(null);
         salvar.mutate();
       }}
       className="space-y-5"
@@ -70,7 +92,9 @@ function Formulario({ triagem }: { triagem: ITriagem }) {
         </p>
       </div>
 
-      <Bloco titulo="Dados da triagem">
+      <FichaCadastral ficha={ficha} alterar={alterarFicha} erros={erros} numeroInicial={1} />
+
+      <Bloco titulo="3. Dados da triagem">
         <Selecao
           id="origem_encaminhamento"
           rotulo="Origem do encaminhamento"
@@ -117,6 +141,12 @@ function Formulario({ triagem }: { triagem: ITriagem }) {
         )}
       </Bloco>
 
+      {falhaGeral !== null && (
+        <p role="alert" className="rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
+          {falhaGeral}
+        </p>
+      )}
+
       <div className="flex items-center gap-3">
         <button
           type="submit"
@@ -144,15 +174,30 @@ export function TriagemEdicao() {
     queryFn: () => obterTriagem(id),
     enabled: id !== "",
   });
+  const idPessoa = triagem.data?.pessoa ?? "";
+  const pessoa = useQuery({
+    queryKey: ["pessoa", idPessoa],
+    queryFn: () => obterPessoa(idPessoa),
+    enabled: idPessoa !== "",
+  });
 
-  if (triagem.isPending) return <p className="text-slate-500">Carregando…</p>;
-  if (triagem.isError) {
+  const falha = triagem.error ?? pessoa.error;
+  if (falha) {
     return (
       <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-red-800">
-        {triagem.error.message}
+        {falha.message}
       </p>
     );
   }
+  if (!triagem.isSuccess || !pessoa.isSuccess) {
+    return <p className="text-slate-500">Carregando…</p>;
+  }
 
-  return <Formulario key={triagem.data.id_triagem} triagem={triagem.data} />;
+  return (
+    <Formulario
+      key={`${triagem.data.id_triagem}:${pessoa.data.id_pessoa}`}
+      triagem={triagem.data}
+      pessoa={pessoa.data}
+    />
+  );
 }
