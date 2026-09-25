@@ -9,6 +9,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { listarUnidades } from "../api/recursos";
+import { digitosDigitados, formatarCartaoSus, formatarTelefone } from "../formato";
 import { Bloco, Campo, Marcacao, Selecao } from "./campos";
 import {
   Cor,
@@ -80,13 +81,13 @@ export function FichaCadastral({
           id="cartao_sus"
           rotulo="Cartão SUS"
           inputMode="numeric"
-          maxLength={15}
+          autoComplete="off"
           larguraClasse="sm:col-span-2"
           dica="15 dígitos. Pode ficar em branco."
-          value={ficha.cartao_sus ?? ""}
+          value={formatarCartaoSus(ficha.cartao_sus)}
           erro={erros.cartao_sus}
           onChange={(e) =>
-            alterar("cartao_sus", e.target.value.trim() === "" ? null : e.target.value)
+            alterar("cartao_sus", digitosDigitados(e.target.value, 15) || null)
           }
         />
         <Campo
@@ -101,10 +102,13 @@ export function FichaCadastral({
           id="telefone"
           rotulo="Telefone"
           larguraClasse="sm:col-span-3"
-          dica="Usado na busca ativa quando o retorno atrasa."
-          value={ficha.telefone}
+          type="tel"
+          inputMode="numeric"
+          placeholder="(85) 99999-8888"
+          dica="Com DDD. Usado na busca ativa quando o retorno atrasa."
+          value={formatarTelefone(ficha.telefone)}
           erro={erros.telefone}
-          onChange={(e) => alterar("telefone", e.target.value)}
+          onChange={(e) => alterar("telefone", digitosDigitados(e.target.value, 11))}
         />
         <Campo
           id="nome_mae"

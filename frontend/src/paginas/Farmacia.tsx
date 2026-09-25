@@ -30,7 +30,7 @@ import {
 } from "../api/recursos";
 import { Bloco, Campo, Marcacao, Selecao } from "../componentes/campos";
 import { TabelaPessoas } from "../componentes/TabelaPessoas";
-import { contar, formatarData, formatarPeso } from "../formato";
+import { contar, formatarData, formatarPeso, formatarTelefone } from "../formato";
 import {
   DosesPrevistas,
   ResultadoBetaHcg,
@@ -477,7 +477,7 @@ export function FarmaciaPaciente() {
               <div className="font-semibold">{paciente.nome_completo}</div>
               <div className="text-xs text-slate-500">
                 {paciente.idade} anos · {paciente.unidade_nome} ·{" "}
-                {paciente.telefone || "sem telefone"}
+                {paciente.telefone ? formatarTelefone(paciente.telefone) : "sem telefone"}
               </div>
             </div>
           )

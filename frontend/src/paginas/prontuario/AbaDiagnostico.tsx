@@ -17,7 +17,7 @@ import { useState } from "react";
 import { ErroApi } from "../../api/cliente";
 import { atualizarConfirmacao, criarConfirmacao, listarConfirmacoes } from "../../api/recursos";
 import { Bloco, Campo, Selecao } from "../../componentes/campos";
-import { formatarData } from "../../formato";
+import { digitosDigitados, formatarData } from "../../formato";
 import {
   ClassificacaoEpidemiologica,
   ClassificacaoOperacional,
@@ -136,11 +136,12 @@ function Formulario({
           id="numero_sinan"
           rotulo="Número SINAN"
           larguraClasse="sm:col-span-3"
-          dica="Pode ficar em branco até a notificação sair."
+          inputMode="numeric"
+          dica="Só números. Pode ficar em branco até a notificação sair."
           value={ficha.numero_sinan ?? ""}
           erro={erros.numero_sinan}
           onChange={(e) =>
-            alterar("numero_sinan", e.target.value.trim() === "" ? null : e.target.value)
+            alterar("numero_sinan", digitosDigitados(e.target.value, 50) || null)
           }
         />
         <Campo

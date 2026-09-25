@@ -20,7 +20,7 @@ import { Link, NavLink, Outlet, useParams } from "react-router-dom";
 import { obterPessoa } from "../api/recursos";
 import { moduloDaAvaliacao, type CaminhoAvaliacao } from "../avaliacoes";
 import { ICONE_DA_AVALIACAO } from "../componentes/icones";
-import { formatarData } from "../formato";
+import { formatarCartaoSus, formatarData, formatarTelefone } from "../formato";
 import { RotuloSexo, RotuloStatusGeral } from "../types";
 
 const ABAS = [
@@ -108,8 +108,8 @@ export function Prontuario({
         </div>
 
         <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Dado rotulo="Cartão SUS" valor={p.cartao_sus ?? ""} />
-          <Dado rotulo="Telefone" valor={p.telefone} />
+          <Dado rotulo="Cartão SUS" valor={formatarCartaoSus(p.cartao_sus)} />
+          <Dado rotulo="Telefone" valor={formatarTelefone(p.telefone)} />
           <Dado rotulo="UBS de referência" valor={p.unidade_nome} />
           <Dado rotulo="ACS" valor={p.acs_referencia} />
         </dl>

@@ -11,7 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { listarPessoas } from "../api/recursos";
-import { formatarData } from "../formato";
+import { formatarCartaoSus, formatarData, termoDeBusca } from "../formato";
 import { RotuloStatusGeral, type IPessoa } from "../types";
 
 export function BuscaPessoa({ aoSelecionar }: { aoSelecionar: (p: IPessoa) => void }) {
@@ -19,8 +19,8 @@ export function BuscaPessoa({ aoSelecionar }: { aoSelecionar: (p: IPessoa) => vo
   const consultar = termo.trim().length >= 3;
 
   const resultados = useQuery({
-    queryKey: ["busca-pessoas", termo.trim()],
-    queryFn: () => listarPessoas({ search: termo.trim() }),
+    queryKey: ["busca-pessoas", termoDeBusca(termo)],
+    queryFn: () => listarPessoas({ search: termoDeBusca(termo) }),
     enabled: consultar,
   });
 
@@ -66,7 +66,7 @@ export function BuscaPessoa({ aoSelecionar }: { aoSelecionar: (p: IPessoa) => vo
                   <span className="font-medium">{pessoa.nome_completo}</span>
                   <span className="block text-xs text-slate-500">
                     {formatarData(pessoa.data_nascimento)} · {pessoa.idade} anos ·{" "}
-                    {pessoa.cartao_sus ?? "sem cartão SUS"}
+                    {pessoa.cartao_sus ? formatarCartaoSus(pessoa.cartao_sus) : "sem cartão SUS"}
                     {pessoa.nome_mae ? ` · mãe: ${pessoa.nome_mae}` : ""}
                   </span>
                 </span>

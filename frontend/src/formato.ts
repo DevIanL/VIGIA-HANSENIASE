@@ -24,6 +24,46 @@ export function formatarPeso(valor: Decimal | null): string {
   return `${Number(valor).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kg`;
 }
 
+/*
+ * Telefone e cartão SUS chegam do backend só com dígitos (`normalizacao.py`): a
+ * máscara é só de exibição. As duas funções aceitam número incompleto porque
+ * também formatam o campo enquanto a pessoa digita.
+ */
+
+const soDigitos = (valor: string): string => valor.replace(/\D/g, "");
+
+/** `"85999998888"` → `"(85) 99999-8888"`; fixo `"8533334444"` → `"(85) 3333-4444"`. */
+export function formatarTelefone(valor: string): string {
+  const d = soDigitos(valor).slice(0, 11);
+  if (d.length <= 2) return d.length ? `(${d}` : "";
+  const ddd = `(${d.slice(0, 2)}) `;
+  const numero = d.slice(2);
+  // Celular tem 9 dígitos depois do DDD; fixo, 8. O hífen vai antes dos 4 finais.
+  if (numero.length <= 4) return ddd + numero;
+  const corte = numero.length === 9 ? 5 : 4;
+  return `${ddd}${numero.slice(0, corte)}-${numero.slice(corte)}`;
+}
+
+/** `"898001234567890"` → `"898 0012 3456 7890"`, como vem impresso no cartão. */
+export function formatarCartaoSus(valor: string | null): string {
+  const d = soDigitos(valor ?? "").slice(0, 15);
+  return [d.slice(0, 3), d.slice(3, 7), d.slice(7, 11), d.slice(11)].filter(Boolean).join(" ");
+}
+
+/** Leva ao estado só-dígitos o que foi digitado num campo mascarado. */
+export function digitosDigitados(valor: string, maximo: number): string {
+  return soDigitos(valor).slice(0, maximo);
+}
+
+/**
+ * Termo de busca: um cartão SUS digitado com espaço ou ponto vira só dígitos, que é
+ * como está gravado. Nome passa intacto.
+ */
+export function termoDeBusca(termo: string): string {
+  const limpo = termo.trim();
+  return /^[\d\s.\-()/]+$/.test(limpo) ? soDigitos(limpo) : limpo;
+}
+
 /** Plural simples: `contar(1, "dia")` → `"1 dia"`, `contar(3, "dia")` → `"3 dias"`. */
 export function contar(quantidade: number, singular: string, plural?: string): string {
   return `${quantidade} ${quantidade === 1 ? singular : (plural ?? `${singular}s`)}`;

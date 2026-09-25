@@ -8,6 +8,7 @@
 
 import { useSearchParams } from "react-router-dom";
 
+import { termoDeBusca } from "../../formato";
 import { parametrosDo, type DefinicaoFiltro } from "./definicoes";
 
 /**
@@ -87,7 +88,7 @@ export function useFiltrosNaUrl({
 
   const parametrosApi: Record<string, string | number | undefined> = {
     ...valores,
-    search: busca.trim() || undefined,
+    search: termoDeBusca(busca) || undefined,
     ordering: ordem,
     page: pagina,
   };

@@ -8,7 +8,7 @@
 
 import { Link } from "react-router-dom";
 
-import { contar, formatarData } from "../../formato";
+import { contar, formatarData, formatarTelefone } from "../../formato";
 import { estiloDaLinha } from "../../severidade";
 import {
   RotuloClassificacaoOperacional,
@@ -28,7 +28,7 @@ function LinhaAlerta({ alerta }: { alerta: IAlertaPQT }) {
         </Link>
         <div className="text-xs text-slate-500">
           {RotuloClassificacaoOperacional[alerta.classificacao_operacional]}
-          {alerta.telefone ? ` · ${alerta.telefone}` : " · sem telefone"}
+          {alerta.telefone ? ` · ${formatarTelefone(alerta.telefone)}` : " · sem telefone"}
         </div>
       </td>
       <td className="px-4 py-3">

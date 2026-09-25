@@ -13,7 +13,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
 import { listarPessoas } from "../api/recursos";
-import { contar, formatarData } from "../formato";
+import { contar, formatarCartaoSus, formatarData, formatarTelefone } from "../formato";
 import type { IPessoa, StatusGeral } from "../types";
 import { EtiquetaStatus } from "./EtiquetaStatus";
 import { BarraFiltros } from "./filtros/BarraFiltros";
@@ -42,7 +42,7 @@ function Linha({ pessoa, destino }: { pessoa: IPessoa; destino: string }) {
           {pessoa.nome_completo}
         </Link>
         <div className="text-xs text-slate-500">
-          {formatarData(pessoa.data_nascimento)} · {pessoa.cartao_sus ?? "sem cartão SUS"}
+          {formatarData(pessoa.data_nascimento)} · {pessoa.cartao_sus ? formatarCartaoSus(pessoa.cartao_sus) : "sem cartão SUS"}
         </div>
       </td>
       <td className="whitespace-nowrap px-4 py-3 text-slate-600">{pessoa.idade} anos</td>
@@ -55,7 +55,7 @@ function Linha({ pessoa, destino }: { pessoa: IPessoa; destino: string }) {
           {pessoa.acs_referencia || "sem ACS vinculado"}
         </div>
       </td>
-      <td className="px-4 py-3 text-slate-600">{pessoa.telefone || "—"}</td>
+      <td className="px-4 py-3 text-slate-600">{pessoa.telefone ? formatarTelefone(pessoa.telefone) : "—"}</td>
     </tr>
   );
 }
