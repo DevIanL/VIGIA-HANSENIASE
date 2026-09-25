@@ -9,10 +9,14 @@
  * **O bloqueio aqui é sinalização, não a trava.** A trava está no backend, que recusa
  * o POST da dose. Esta tela existe para que a equipe entenda o porquê e saiba o que
  * falta — um bloqueio sem explicação vira só um obstáculo a contornar.
+ *
+ * `/farmacia` escolhe o paciente pela tabela com filtros (abre em "Em tratamento");
+ * `/farmacia/:id` é a dispensação dele — recarregar a página mantém o paciente aberto.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
 
 import { ErroApi } from "../api/cliente";
 import {
@@ -20,11 +24,12 @@ import {
   listarConfirmacoes,
   listarDoses,
   listarValidacoesPlanejamento,
+  obterPessoa,
   registrarDose,
   registrarValidacaoPlanejamento,
 } from "../api/recursos";
-import { BuscaPessoa } from "../componentes/BuscaPessoa";
 import { Bloco, Campo, Marcacao, Selecao } from "../componentes/campos";
+import { TabelaPessoas } from "../componentes/TabelaPessoas";
 import { contar, formatarData, formatarPeso } from "../formato";
 import {
   DosesPrevistas,
@@ -34,7 +39,7 @@ import {
   opcoes,
   type IConfirmacaoDiagnostico,
   type IDecisaoDispensacao,
-  type IPessoa,
+  type StatusGeral,
 } from "../types";
 
 function mesCorrente(): string {
@@ -405,40 +410,69 @@ function PainelDose({
 
 /* ------------------------------------------------------------------ Página */
 
+/** Recorte com que a lista abre: só quem tem PQT em curso recebe cartela. */
+const STATUS_PADRAO: readonly StatusGeral[] = ["EM_TRATAMENTO"];
+
+function Cabecalho() {
+  return (
+    <div>
+      <h1 className="text-2xl font-bold tracking-tight">Farmácia</h1>
+      <p className="text-sm text-slate-500">
+        Dispensação mensal da PQT, com bloqueio de planejamento familiar.
+      </p>
+    </div>
+  );
+}
+
+/** `/farmacia`: escolher o paciente. */
 export function Farmacia() {
-  const [paciente, setPaciente] = useState<IPessoa | null>(null);
+  return (
+    <div className="space-y-6">
+      <Cabecalho />
+      <TabelaPessoas destino={(p) => `/farmacia/${p.id_pessoa}`} statusPadrao={STATUS_PADRAO} />
+    </div>
+  );
+}
+
+/** `/farmacia/:id`: liberação e registro da dose de um paciente. */
+export function FarmaciaPaciente() {
+  const { id = "" } = useParams();
   const mes = mesCorrente();
 
+  const pessoa = useQuery({
+    queryKey: ["pessoa", id],
+    queryFn: () => obterPessoa(id),
+    enabled: id !== "",
+  });
+
   const decisao = useQuery({
-    queryKey: ["dispensacao", paciente?.id_pessoa, mes],
-    queryFn: () => consultarDispensacao(paciente!.id_pessoa, mes),
-    enabled: paciente !== null,
+    queryKey: ["dispensacao", id, mes],
+    queryFn: () => consultarDispensacao(id, mes),
+    enabled: id !== "",
   });
 
   const fichas = useQuery({
-    queryKey: ["confirmacoes", paciente?.id_pessoa],
-    queryFn: () => listarConfirmacoes(paciente!.id_pessoa),
-    enabled: paciente !== null,
+    queryKey: ["confirmacoes", id],
+    queryFn: () => listarConfirmacoes(id),
+    enabled: id !== "",
   });
 
   const emTratamento = fichas.data?.results.find((c) => c.esta_ativo) ?? null;
+  const paciente = pessoa.data;
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Farmácia</h1>
-        <p className="text-sm text-slate-500">
-          Dispensação mensal da PQT, com bloqueio de planejamento familiar.
-        </p>
-      </div>
+      <Cabecalho />
 
-      {paciente === null ? (
-        <div className="max-w-xl rounded-xl border border-slate-200 bg-white p-5">
-          <BuscaPessoa aoSelecionar={setPaciente} />
-        </div>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+        {pessoa.isPending ? (
+          <span className="text-slate-500">Carregando paciente…</span>
+        ) : pessoa.isError ? (
+          <span role="alert" className="text-red-800">
+            {pessoa.error.message}
+          </span>
+        ) : (
+          paciente && (
             <div>
               <div className="font-semibold">{paciente.nome_completo}</div>
               <div className="text-xs text-slate-500">
@@ -446,41 +480,32 @@ export function Farmacia() {
                 {paciente.telefone || "sem telefone"}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setPaciente(null)}
-              className="text-sm font-medium text-teal-700 underline"
-            >
-              Trocar paciente
-            </button>
-          </div>
+          )
+        )}
+        <Link to="/farmacia" className="text-sm font-medium text-teal-700 underline">
+          Trocar paciente
+        </Link>
+      </div>
 
-          {decisao.isPending ? (
-            <p className="text-slate-500">Consultando a liberação…</p>
-          ) : decisao.isError ? (
-            <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-red-800">
-              {decisao.error.message}
+      {decisao.isPending ? (
+        <p className="text-slate-500">Consultando a liberação…</p>
+      ) : decisao.isError ? (
+        <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-red-800">
+          {decisao.error.message}
+        </p>
+      ) : (
+        <>
+          <PainelDecisao decisao={decisao.data} />
+
+          {decisao.data.aplica_regra && <PainelEnfermagem pessoa={id} mes={mes} />}
+
+          {emTratamento === null ? (
+            <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-slate-500">
+              Esta pessoa não tem tratamento em curso. Notifique o caso na aba
+              Diagnóstico do prontuário antes de dispensar.
             </p>
           ) : (
-            <>
-              <PainelDecisao decisao={decisao.data} />
-
-              {decisao.data.aplica_regra && (
-                <PainelEnfermagem pessoa={paciente.id_pessoa} mes={mes} />
-              )}
-
-              {emTratamento === null ? (
-                <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-slate-500">
-                  Esta pessoa não tem tratamento em curso. Notifique o caso na aba
-                  Diagnóstico do prontuário antes de dispensar.
-                </p>
-              ) : (
-                <PainelDose
-                  confirmacao={emTratamento}
-                  bloqueado={!decisao.data.liberado}
-                />
-              )}
-            </>
+            <PainelDose confirmacao={emTratamento} bloqueado={!decisao.data.liberado} />
           )}
         </>
       )}

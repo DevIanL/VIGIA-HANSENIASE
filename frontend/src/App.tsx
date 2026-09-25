@@ -14,7 +14,7 @@ import { sessao as apiSessao } from "./api/recursos";
 import { AVALIACOES, type CaminhoAvaliacao } from "./avaliacoes";
 import { Layout } from "./componentes/Layout";
 import { Contatos } from "./paginas/Contatos";
-import { Farmacia } from "./paginas/Farmacia";
+import { Farmacia, FarmaciaPaciente } from "./paginas/Farmacia";
 import { Inicio } from "./paginas/Inicio";
 import { Login } from "./paginas/Login";
 import { Pacientes } from "./paginas/Pacientes";
@@ -142,6 +142,7 @@ export default function App() {
           <Route path="recepcao/nova" element={<TriagemNova />} />
           <Route path="recepcao/:id" element={<TriagemEdicao />} />
           <Route path="farmacia" element={<Farmacia />} />
+          <Route path="farmacia/:id" element={<FarmaciaPaciente />} />
           <Route path="pacientes" element={<Pacientes />} />
           <Route path="contatos" element={<Contatos />} />
           <Route path="pacientes/:id" element={<Prontuario />}>
