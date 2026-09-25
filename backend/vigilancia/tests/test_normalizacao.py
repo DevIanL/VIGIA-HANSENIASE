@@ -154,6 +154,23 @@ def test_migracao_para_se_a_limpeza_duplicar_cartao(unidade: UnidadeSaude) -> No
         _migracao_do_legado().normalizar_legado(django_apps, None)
 
 
+def test_busca_ignora_acento(cliente: Client, unidade: UnidadeSaude) -> None:
+    Pessoa.objects.create(
+        nome_completo="José da Conceição", data_nascimento="1990-01-01", sexo="M",
+        unidade=unidade, bairro="São João",
+    )
+
+    def achados(consulta: str) -> int:
+        resposta = cliente.get(f"/api/pessoas/?{consulta}")
+        assert resposta.status_code == 200, resposta.json()
+        return int(resposta.json()["count"])
+
+    assert achados("search=jose conceicao") == 1
+    assert achados("search=JOSÉ") == 1
+    assert achados("bairro=sao joao") == 1
+    assert achados("search=maria") == 0
+
+
 def test_telefone_sem_ddd_e_recusado(cliente: Client, unidade: UnidadeSaude) -> None:
     resposta = cliente.post(
         "/api/pessoas/", _cadastro(unidade, telefone="9999-8888"), content_type="application/json"

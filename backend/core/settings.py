@@ -59,6 +59,8 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    # Lookup `__unaccent`: a busca ignora acento ("jose" acha "José").
+    "django.contrib.postgres",
     # Terceiros
     "rest_framework",
     "django_filters",

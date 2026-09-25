@@ -145,9 +145,9 @@ class FiltroPessoa(FilterSet):  # type: ignore[misc]
 
     # --- Território ---
     unidade__in = ListaDeUUIDsFilter(field_name="unidade")
-    bairro = CharFilter(lookup_expr="icontains")
-    municipio = CharFilter(lookup_expr="icontains")
-    acs_referencia = CharFilter(lookup_expr="icontains")
+    bairro = CharFilter(lookup_expr="unaccent__icontains")
+    municipio = CharFilter(lookup_expr="unaccent__icontains")
+    acs_referencia = CharFilter(lookup_expr="unaccent__icontains")
 
     # --- Ficha SINAN que define a situação ---
     forma_clinica__in = ListaDeEscolhasFilter(

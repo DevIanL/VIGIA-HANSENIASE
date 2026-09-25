@@ -111,7 +111,7 @@ class UnidadeSaudeViewSet(viewsets.ModelViewSet[UnidadeSaude]):
     queryset = UnidadeSaude.objects.all()
     serializer_class = UnidadeSaudeSerializer
     filterset_fields = ("bairro",)
-    search_fields = ("nome_unidade", "bairro")
+    search_fields = ("nome_unidade__unaccent", "bairro__unaccent")
     ordering_fields = ("nome_unidade", "bairro")
 
 
@@ -125,7 +125,7 @@ class PessoaViewSet(viewsets.ModelViewSet[Pessoa]):
     queryset = Pessoa.objects.select_related("unidade")
     serializer_class = PessoaSerializer
     filterset_class = FiltroPessoa
-    search_fields = ("nome_completo", "cartao_sus", "nome_mae")
+    search_fields = ("nome_completo__unaccent", "cartao_sus", "nome_mae__unaccent")
     ordering_fields = (
         "nome_completo",
         "data_nascimento",
@@ -141,7 +141,7 @@ class AtendimentoTriagemViewSet(viewsets.ModelViewSet[AtendimentoTriagem]):
     queryset = AtendimentoTriagem.objects.select_related("pessoa")
     serializer_class = AtendimentoTriagemSerializer
     filterset_class = FiltroTriagem
-    search_fields = ("pessoa__nome_completo",)
+    search_fields = ("pessoa__nome_completo__unaccent",)
     ordering_fields = ("data_hora_atendimento", "pessoa__nome_completo")
 
     def perform_create(self, serializer: BaseSerializer[AtendimentoTriagem]) -> None:
@@ -157,7 +157,7 @@ class AvaliacaoClinicaViewSet(viewsets.ModelViewSet[AvaliacaoClinica]):
     queryset = AvaliacaoClinica.objects.select_related("pessoa").prefetch_related("lesoes")
     serializer_class = AvaliacaoClinicaSerializer
     filterset_fields = ("pessoa",)
-    search_fields = ("pessoa__nome_completo", "motivo_investigacao_clinica")
+    search_fields = ("pessoa__nome_completo__unaccent", "motivo_investigacao_clinica__unaccent")
     ordering_fields = ("data_hora_avaliacao_clinica",)
 
 
@@ -185,7 +185,7 @@ class AvaliacaoNeurologicaViewSet(viewsets.ModelViewSet[AvaliacaoNeurologica]):
     queryset = AvaliacaoNeurologica.objects.select_related("pessoa")
     serializer_class = AvaliacaoNeurologicaSerializer
     filterset_fields = ("pessoa", "momento_avaliacao", "grau_incapacidade_maior")
-    search_fields = ("pessoa__nome_completo",)
+    search_fields = ("pessoa__nome_completo__unaccent",)
     ordering_fields = ("data_hora_avaliacao_neurologica", "grau_incapacidade_maior")
 
 
@@ -195,7 +195,7 @@ class InvestigacaoLaboratorialViewSet(viewsets.ModelViewSet[InvestigacaoLaborato
     queryset = InvestigacaoLaboratorial.objects.select_related("pessoa")
     serializer_class = InvestigacaoLaboratorialSerializer
     filterset_fields = ("pessoa", "tipo_exame", "status", "resultado_conclusao")
-    search_fields = ("pessoa__nome_completo",)
+    search_fields = ("pessoa__nome_completo__unaccent",)
     ordering_fields = ("data_solicitacao", "data_resultado")
 
 
@@ -216,7 +216,7 @@ class ConfirmacaoDiagnosticoViewSet(viewsets.ModelViewSet[ConfirmacaoDiagnostico
         "tipo_alta": ["exact"],
         "data_alta": ["exact", "isnull"],
     }
-    search_fields = ("pessoa__nome_completo", "numero_sinan")
+    search_fields = ("pessoa__nome_completo__unaccent", "numero_sinan")
     ordering_fields = ("data_notificacao", "data_alta")
 
     def perform_create(self, serializer: BaseSerializer[ConfirmacaoDiagnostico]) -> None:
@@ -237,7 +237,7 @@ class RegistroDoseViewSet(viewsets.ModelViewSet[RegistroDose]):
         "presenca_reacao_adversa",
         "dose_supervisionada_tomada",
     )
-    search_fields = ("confirmacao__pessoa__nome_completo",)
+    search_fields = ("confirmacao__pessoa__nome_completo__unaccent",)
     ordering_fields = ("data_visita", "numero_dose")
 
     def perform_create(self, serializer: BaseSerializer[RegistroDose]) -> None:
@@ -273,7 +273,7 @@ class MonitoramentoContatoViewSet(viewsets.ModelViewSet[MonitoramentoContato]):
     queryset = MonitoramentoContato.objects.select_related("pessoa")
     serializer_class = MonitoramentoContatoSerializer
     filterset_fields = ("pessoa", "mes_acompanhamento", "apresentou_sintomas")
-    search_fields = ("pessoa__nome_completo",)
+    search_fields = ("pessoa__nome_completo__unaccent",)
     ordering_fields = ("data_avaliacao", "mes_acompanhamento")
 
     def perform_create(self, serializer: BaseSerializer[MonitoramentoContato]) -> None:
@@ -289,7 +289,7 @@ class PossuiContatoViewSet(viewsets.ModelViewSet[PossuiContato]):
     queryset = PossuiContato.objects.select_related("paciente_indice", "contato")
     serializer_class = PossuiContatoSerializer
     filterset_class = FiltroContato
-    search_fields = ("contato__nome_completo", "paciente_indice__nome_completo")
+    search_fields = ("contato__nome_completo__unaccent", "paciente_indice__nome_completo__unaccent")
     ordering_fields = (
         "contato__nome_completo",
         "contato__status_geral",
@@ -346,7 +346,7 @@ class ValidacaoPlanejamentoFamiliarViewSet(
     )
     serializer_class = ValidacaoPlanejamentoFamiliarSerializer
     filterset_fields = ("pessoa", "mes_referencia", "resultado_beta_hcg")
-    search_fields = ("pessoa__nome_completo",)
+    search_fields = ("pessoa__nome_completo__unaccent",)
     ordering_fields = ("mes_referencia",)
 
 
@@ -367,7 +367,7 @@ class ReacaoHansenicaViewSet(viewsets.ModelViewSet[ReacaoHansenica]):
         "medicacao": ["exact"],
         "data_fim": ["exact", "isnull"],
     }
-    search_fields = ("pessoa__nome_completo",)
+    search_fields = ("pessoa__nome_completo__unaccent",)
     ordering_fields = ("data_inicio", "data_fim")
 
 
@@ -382,7 +382,7 @@ class AcompanhamentoPosAltaViewSet(viewsets.ModelViewSet[AcompanhamentoPosAlta])
         "resultado_baciloscopia",
         "suspeita_falencia",
     )
-    search_fields = ("confirmacao__pessoa__nome_completo",)
+    search_fields = ("confirmacao__pessoa__nome_completo__unaccent",)
     ordering_fields = ("data_avaliacao", "ano_acompanhamento")
 
 
@@ -396,7 +396,7 @@ class AtendimentoMultidisciplinarViewSet(
     )
     serializer_class = AtendimentoMultidisciplinarSerializer
     filterset_fields = ("pessoa", "especialidade")
-    search_fields = ("pessoa__nome_completo",)
+    search_fields = ("pessoa__nome_completo__unaccent",)
     ordering_fields = ("data_atendimento",)
 
     def perform_create(
