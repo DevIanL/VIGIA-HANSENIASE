@@ -7,7 +7,11 @@ espaços é recusado e a checagem de unicidade compara a forma errada.
 
 from __future__ import annotations
 
+import importlib
+from types import ModuleType
+
 import pytest
+from django.apps import apps as django_apps
 from django.contrib.auth.models import User
 from django.test import Client
 
@@ -115,6 +119,39 @@ def test_cartao_com_mascara_nao_fura_a_unicidade(
 
     assert resposta.status_code == 400
     assert "cartao_sus" in resposta.json()
+
+
+def _migracao_do_legado() -> ModuleType:
+    return importlib.import_module("vigilancia.migrations.0011_normalizar_texto_legado")
+
+
+def test_migracao_corrige_o_legado(unidade: UnidadeSaude) -> None:
+    pessoa = Pessoa.objects.create(
+        nome_completo="Ana", data_nascimento="1990-01-01", sexo="F", unidade=unidade
+    )
+    # .update() não passa pelo save(): é assim que o dado antigo está no banco.
+    Pessoa.objects.filter(pk=pessoa.pk).update(
+        nome_completo="JOÃO  DOS SANTOS", telefone="(85) 3333-4444", cartao_sus=""
+    )
+
+    _migracao_do_legado().normalizar_legado(django_apps, None)
+
+    pessoa.refresh_from_db()
+    assert (pessoa.nome_completo, pessoa.telefone, pessoa.cartao_sus) == (
+        "João dos Santos", "8533334444", None,
+    )
+
+
+def test_migracao_para_se_a_limpeza_duplicar_cartao(unidade: UnidadeSaude) -> None:
+    # A coluna tem 15 posições: a máscara precisa caber nelas para existir no legado.
+    for cartao in ("12345678901234", "1234567890123-4"):
+        p = Pessoa.objects.create(
+            nome_completo="Ana", data_nascimento="1990-01-01", sexo="F", unidade=unidade
+        )
+        Pessoa.objects.filter(pk=p.pk).update(cartao_sus=cartao)
+
+    with pytest.raises(RuntimeError, match="cartao_sus=12345678901234"):
+        _migracao_do_legado().normalizar_legado(django_apps, None)
 
 
 def test_telefone_sem_ddd_e_recusado(cliente: Client, unidade: UnidadeSaude) -> None:
