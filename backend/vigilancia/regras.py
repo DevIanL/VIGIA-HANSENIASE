@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from datetime import date
 
+from django.db.models import F, OrderBy
+
 from vigilancia.models import (
     AtendimentoTriagem,
     ConfirmacaoDiagnostico,
@@ -84,6 +86,20 @@ def situacao_do_tratamento(confirmacao: ConfirmacaoDiagnostico) -> str:
     )
 
 
+#: Ordem em que a ficha que define a situação fica em primeiro lugar.
+#:
+#: `data_alta` decrescente com nulos primeiro põe as fichas abertas à frente; entre
+#: elas vale a notificação mais recente, e entre as encerradas, a alta mais recente.
+#: `criado_em` desempata. É uma constante, e não um detalhe da função abaixo, porque
+#: o filtro da lista de pessoas (`filtros.py`) precisa escolher a mesma ficha dentro
+#: de uma subquery — duas cópias desta ordem divergiriam em silêncio.
+ORDEM_FICHA_QUE_DEFINE: tuple[OrderBy | str, ...] = (
+    F("data_alta").desc(nulls_first=True),
+    "-data_notificacao",
+    "-criado_em",
+)
+
+
 def confirmacao_que_define_a_situacao(pessoa: Pessoa) -> ConfirmacaoDiagnostico | None:
     """Qual das fichas da pessoa manda na situação atual dela.
 
@@ -100,15 +116,7 @@ def confirmacao_que_define_a_situacao(pessoa: Pessoa) -> ConfirmacaoDiagnostico 
     Entre fichas todas encerradas, vale a de alta mais recente — o último desfecho.
     O desempate final é `criado_em`, porque duas altas podem cair no mesmo dia.
     """
-    fichas = pessoa.confirmacoes_diagnostico.all()
-    aberta = (
-        fichas.filter(data_alta__isnull=True)
-        .order_by("-data_notificacao", "-criado_em")
-        .first()
-    )
-    if aberta is not None:
-        return aberta
-    return fichas.order_by("-data_alta", "-data_notificacao", "-criado_em").first()
+    return pessoa.confirmacoes_diagnostico.order_by(*ORDEM_FICHA_QUE_DEFINE).first()
 
 
 def aplicar_situacao_do_tratamento(pessoa: Pessoa) -> bool:

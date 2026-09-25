@@ -126,7 +126,13 @@ class PessoaViewSet(viewsets.ModelViewSet[Pessoa]):
     serializer_class = PessoaSerializer
     filterset_class = FiltroPessoa
     search_fields = ("nome_completo", "cartao_sus", "nome_mae")
-    ordering_fields = ("nome_completo", "data_nascimento", "status_geral")
+    ordering_fields = (
+        "nome_completo",
+        "data_nascimento",
+        "status_geral",
+        "unidade__nome_unidade",
+        "bairro",
+    )
 
 
 class AtendimentoTriagemViewSet(viewsets.ModelViewSet[AtendimentoTriagem]):
