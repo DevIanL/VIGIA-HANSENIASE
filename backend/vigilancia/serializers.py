@@ -13,10 +13,12 @@ frontend deve lê-las prontas, jamais recalculá-las por conta própria.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypeVar
 
+from django.db import models
 from rest_framework import serializers
 
+from vigilancia import normalizacao
 from vigilancia.models import (
     AcompanhamentoPosAlta,
     AtendimentoMultidisciplinar,
@@ -35,8 +37,26 @@ from vigilancia.models import (
     ValidacaoPlanejamentoFamiliar,
 )
 
+_M = TypeVar("_M", bound=models.Model)
 
-class UnidadeSaudeSerializer(serializers.ModelSerializer[UnidadeSaude]):
+
+class SerializerNormalizado(serializers.ModelSerializer[_M]):
+    """Normaliza a entrada com o mapa `NORMALIZACAO` do model **antes** de validar.
+
+    O `save()` do model já normaliza, mas chega tarde para a validação: o cartão SUS
+    "898 0012 3456 7890" seria recusado pela regex dos 15 dígitos, e a checagem de
+    unicidade compararia a forma com espaços, deixando passar um cadastro duplicado.
+    """
+
+    def to_internal_value(self, data: Any) -> Any:
+        mapa = getattr(self.Meta.model, "NORMALIZACAO", {})
+        if mapa and hasattr(data, "copy"):
+            data = data.copy()  # QueryDict chega imutável
+            normalizacao.aplicar(mapa, data)
+        return super().to_internal_value(data)
+
+
+class UnidadeSaudeSerializer(SerializerNormalizado[UnidadeSaude]):
     """Unidade de saúde de referência para a territorialização."""
 
     class Meta:
@@ -44,7 +64,7 @@ class UnidadeSaudeSerializer(serializers.ModelSerializer[UnidadeSaude]):
         fields = ("id_unidade", "nome_unidade", "bairro")
 
 
-class PessoaSerializer(serializers.ModelSerializer[Pessoa]):
+class PessoaSerializer(SerializerNormalizado[Pessoa]):
     """Cadastro central. `idade` vem calculada porque o bloqueio da farmácia
     depende dela (mulher com menos de 55 anos) e essa conta não pode divergir
     entre backend e frontend."""
@@ -81,7 +101,7 @@ class PessoaSerializer(serializers.ModelSerializer[Pessoa]):
         )
 
 
-class AtendimentoTriagemSerializer(serializers.ModelSerializer[AtendimentoTriagem]):
+class AtendimentoTriagemSerializer(SerializerNormalizado[AtendimentoTriagem]):
     """Registro da recepção. O desfecho `DESCARTADO` encerra a jornada clínica sem
     apagar o registro, que continua alimentando as estatísticas do serviço."""
 
@@ -100,7 +120,7 @@ class AtendimentoTriagemSerializer(serializers.ModelSerializer[AtendimentoTriage
         )
 
 
-class LesaoSerializer(serializers.ModelSerializer[Lesao]):
+class LesaoSerializer(SerializerNormalizado[Lesao]):
     """Marcação do body map. As coordenadas são normalizadas (0.0 a 1.0) para o
     desenho sobreviver ao redimensionamento do canvas."""
 
@@ -123,7 +143,7 @@ class LesaoSerializer(serializers.ModelSerializer[Lesao]):
         )
 
 
-class AvaliacaoClinicaSerializer(serializers.ModelSerializer[AvaliacaoClinica]):
+class AvaliacaoClinicaSerializer(SerializerNormalizado[AvaliacaoClinica]):
     """Consulta médica com as lesões aninhadas apenas para leitura.
 
     A gravação de lesão é feita pelo endpoint próprio de `Lesao`: escrita aninhada
@@ -149,7 +169,7 @@ class AvaliacaoClinicaSerializer(serializers.ModelSerializer[AvaliacaoClinica]):
         )
 
 
-class AvaliacaoNeurologicaSerializer(serializers.ModelSerializer[AvaliacaoNeurologica]):
+class AvaliacaoNeurologicaSerializer(SerializerNormalizado[AvaliacaoNeurologica]):
     """Avaliação Neurológica Simplificada. Os quatro mapas trafegam como objetos
     JSON aninhados, exatamente como estão gravados em JSONB."""
 
@@ -182,7 +202,7 @@ class AvaliacaoNeurologicaSerializer(serializers.ModelSerializer[AvaliacaoNeurol
         )
 
 
-class InvestigacaoLaboratorialSerializer(serializers.ModelSerializer[InvestigacaoLaboratorial]):
+class InvestigacaoLaboratorialSerializer(SerializerNormalizado[InvestigacaoLaboratorial]):
     """Exames solicitados e seus laudos."""
 
     pessoa_nome = serializers.CharField(source="pessoa.nome_completo", read_only=True)
@@ -202,7 +222,7 @@ class InvestigacaoLaboratorialSerializer(serializers.ModelSerializer[Investigaca
         )
 
 
-class ConfirmacaoDiagnosticoSerializer(serializers.ModelSerializer[ConfirmacaoDiagnostico]):
+class ConfirmacaoDiagnosticoSerializer(SerializerNormalizado[ConfirmacaoDiagnostico]):
     """Ficha SINAN. `esta_ativo` distingue tratamento em curso de encerrado — é o
     filtro que o motor de alertas da Fase 3 usa."""
 
@@ -249,7 +269,7 @@ class ConfirmacaoDiagnosticoSerializer(serializers.ModelSerializer[ConfirmacaoDi
         )
 
 
-class RegistroDoseSerializer(serializers.ModelSerializer[RegistroDose]):
+class RegistroDoseSerializer(SerializerNormalizado[RegistroDose]):
     """Visita mensal da PQT.
 
     Atenção ao consumir: `peso_atual` chega como **string** ("62.50"), e não number.
@@ -278,7 +298,7 @@ class RegistroDoseSerializer(serializers.ModelSerializer[RegistroDose]):
         )
 
 
-class MonitoramentoContatoSerializer(serializers.ModelSerializer[MonitoramentoContato]):
+class MonitoramentoContatoSerializer(SerializerNormalizado[MonitoramentoContato]):
     """Acompanhamento preventivo do contato.
 
     `apresentou_sintomas` é o único gatilho que converte contato em paciente ativo;
@@ -300,7 +320,7 @@ class MonitoramentoContatoSerializer(serializers.ModelSerializer[MonitoramentoCo
         )
 
 
-class PossuiContatoSerializer(serializers.ModelSerializer[PossuiContato]):
+class PossuiContatoSerializer(SerializerNormalizado[PossuiContato]):
     """Vínculo da árvore de contatos. As duas pontas são `Pessoa`."""
 
     paciente_indice_nome = serializers.CharField(
@@ -355,7 +375,7 @@ class CadastroContatoSerializer(PessoaSerializer):
 
 
 class ValidacaoPlanejamentoFamiliarSerializer(
-    serializers.ModelSerializer[ValidacaoPlanejamentoFamiliar]
+    SerializerNormalizado[ValidacaoPlanejamentoFamiliar]
 ):
     """Validação mensal da enfermagem.
 
@@ -388,7 +408,7 @@ class ValidacaoPlanejamentoFamiliarSerializer(
         )
 
 
-class ReacaoHansenicaSerializer(serializers.ModelSerializer[ReacaoHansenica]):
+class ReacaoHansenicaSerializer(SerializerNormalizado[ReacaoHansenica]):
     """Reação hansênica tratada em paralelo à PQT.
 
     `usa_medicamento_teratogenico` é o que aciona o bloqueio da farmácia e vem
@@ -419,7 +439,7 @@ class ReacaoHansenicaSerializer(serializers.ModelSerializer[ReacaoHansenica]):
         read_only_fields = ("classificacao",)
 
 
-class AcompanhamentoPosAltaSerializer(serializers.ModelSerializer[AcompanhamentoPosAlta]):
+class AcompanhamentoPosAltaSerializer(SerializerNormalizado[AcompanhamentoPosAlta]):
     """Controle quinquenal pós-cura."""
 
     paciente_nome = serializers.CharField(
@@ -441,7 +461,7 @@ class AcompanhamentoPosAltaSerializer(serializers.ModelSerializer[Acompanhamento
 
 
 class AtendimentoMultidisciplinarSerializer(
-    serializers.ModelSerializer[AtendimentoMultidisciplinar]
+    SerializerNormalizado[AtendimentoMultidisciplinar]
 ):
     """Abas de Serviço Social, Fisioterapia e Psicologia no prontuário unificado."""
 

@@ -10,7 +10,7 @@ As entidades são adicionadas tarefa a tarefa, conforme o `TASK.md`.
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, ClassVar
 
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
@@ -19,9 +19,38 @@ from django.utils import timezone
 
 from vigilancia.ans import calcular_gif
 from vigilancia.multidisciplinar import calcular_derivados
+from vigilancia.normalizacao import (
+    Normalizador,
+    normalizar_digitos,
+    normalizar_digitos_ou_nulo,
+    normalizar_documento,
+    normalizar_nome,
+    normalizar_texto_livre,
+)
 
 
-class UnidadeSaude(models.Model):
+class ModeloNormalizado(models.Model):
+    """Base que grava o texto sempre na forma canônica de `normalizacao.py`.
+
+    `NORMALIZACAO` diz qual função vale para cada campo. O `save()` a aplica para
+    quem grava pelo ORM (admin, shell, tasks), e os serializers leem o mesmo mapa
+    para normalizar a entrada antes de validá-la.
+    """
+
+    NORMALIZACAO: ClassVar[dict[str, Normalizador]] = {}
+
+    class Meta:
+        abstract = True
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        for campo, normalizar in self.NORMALIZACAO.items():
+            valor = getattr(self, campo)
+            if isinstance(valor, str):
+                setattr(self, campo, normalizar(valor))
+        super().save(*args, **kwargs)
+
+
+class UnidadeSaude(ModeloNormalizado):
     """Ambulatório especializado ou UBS de referência do paciente.
 
     Base da territorialização descrita na Fase 1 do minimundo: toda pessoa é
@@ -31,6 +60,13 @@ class UnidadeSaude(models.Model):
     id_unidade = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     nome_unidade = models.CharField("nome da unidade", max_length=255)
     bairro = models.CharField("bairro", max_length=255)
+
+    # O nome da unidade só perde espaço sobrando: é nome institucional, cheio de
+    # siglas que o padrão de nome próprio estragaria ("CMPDS" viraria "Cmpds").
+    NORMALIZACAO = {
+        "nome_unidade": normalizar_texto_livre,
+        "bairro": normalizar_nome,
+    }
 
     class Meta:
         db_table = "unidade_saude"
@@ -42,7 +78,7 @@ class UnidadeSaude(models.Model):
         return f"{self.nome_unidade} ({self.bairro})"
 
 
-class Pessoa(models.Model):
+class Pessoa(ModeloNormalizado):
     """Cadastro central do sistema — Master Patient Index.
 
     Pacientes e contatos epidemiológicos moram na mesma tabela de propósito: quando
@@ -126,7 +162,17 @@ class Pessoa(models.Model):
         validators=(RegexValidator(r"^\d{15}$", "O cartão SUS deve ter exatamente 15 dígitos."),),
     )
     rg = models.CharField("RG", max_length=20, blank=True)
-    telefone = models.CharField("telefone", max_length=20, blank=True)
+    # Só dígitos (DDD + número); a máscara é aplicada na tela.
+    telefone = models.CharField(
+        "telefone",
+        max_length=20,
+        blank=True,
+        validators=(
+            RegexValidator(
+                r"^(\d{10,11})?$", "Informe o telefone com DDD: 10 ou 11 dígitos."
+            ),
+        ),
+    )
     sexo = models.CharField("sexo", max_length=1, choices=Sexo.choices)
     nome_mae = models.CharField("nome da mãe", max_length=255, blank=True)
     nome_pai = models.CharField("nome do pai", max_length=255, blank=True)
@@ -195,6 +241,20 @@ class Pessoa(models.Model):
         blank=True,
     )
 
+    NORMALIZACAO = {
+        "nome_completo": normalizar_nome,
+        "nome_mae": normalizar_nome,
+        "nome_pai": normalizar_nome,
+        "acs_referencia": normalizar_nome,
+        "endereco": normalizar_nome,
+        "bairro": normalizar_nome,
+        "municipio": normalizar_nome,
+        "ponto_referencia": normalizar_texto_livre,
+        "cartao_sus": normalizar_digitos_ou_nulo,
+        "telefone": normalizar_digitos,
+        "rg": normalizar_documento,
+    }
+
     class Meta:
         db_table = "pessoa"
         verbose_name = "Pessoa"
@@ -227,7 +287,7 @@ class Pessoa(models.Model):
         return hoje.year - nascimento.year - int(antes_do_aniversario)
 
 
-class AtendimentoTriagem(models.Model):
+class AtendimentoTriagem(ModeloNormalizado):
     """Registro da recepção — a logística da chegada, antes do atendimento médico.
 
     É a "porta aberta" da Fase 1 do minimundo. O desfecho `DESCARTADO` encerra a
@@ -272,6 +332,8 @@ class AtendimentoTriagem(models.Model):
         verbose_name="pessoa atendida",
     )
 
+    NORMALIZACAO = {"observacoes_iniciais": normalizar_texto_livre}
+
     class Meta:
         db_table = "atendimento_triagem"
         verbose_name = "Atendimento de Triagem"
@@ -287,7 +349,7 @@ class AtendimentoTriagem(models.Model):
         return f"Triagem de {self.pessoa.nome_completo} em {self.data_hora_atendimento:%d/%m/%Y}"
 
 
-class AvaliacaoClinica(models.Model):
+class AvaliacaoClinica(ModeloNormalizado):
     """Consulta médica: anamnese e levantamento da suspeita clínica (SOAP)."""
 
     id_avaliacao_clinica = models.UUIDField(
@@ -314,6 +376,12 @@ class AvaliacaoClinica(models.Model):
         verbose_name="paciente avaliado",
     )
 
+    NORMALIZACAO = {
+        "motivo_investigacao_clinica": normalizar_texto_livre,
+        "historia_resumida": normalizar_texto_livre,
+        "foco_suspeito": normalizar_texto_livre,
+    }
+
     class Meta:
         db_table = "avaliacao_clinica"
         verbose_name = "Avaliação Clínica"
@@ -325,7 +393,7 @@ class AvaliacaoClinica(models.Model):
         return f"Avaliação de {self.pessoa.nome_completo} em {data:%d/%m/%Y}"
 
 
-class Lesao(models.Model):
+class Lesao(ModeloNormalizado):
     """Mapeamento gráfico das manchas — o "bonequinho" dermatológico.
 
     Subordinada à avaliação clínica: uma lesão é o achado de uma consulta
@@ -398,6 +466,11 @@ class Lesao(models.Model):
         choices=Sensibilidade.choices,
         default=Sensibilidade.NAO_TESTADA,
     )
+
+    NORMALIZACAO = {
+        "regiao_anatomica": normalizar_texto_livre,
+        "descricao_especifica": normalizar_texto_livre,
+    }
 
     class Meta:
         db_table = "lesoes"
@@ -579,7 +652,7 @@ class InvestigacaoLaboratorial(models.Model):
         return f"{self.get_tipo_exame_display()} de {self.pessoa.nome_completo}"
 
 
-class ConfirmacaoDiagnostico(models.Model):
+class ConfirmacaoDiagnostico(ModeloNormalizado):
     """Ficha oficial de notificação (SINAN).
 
     Marca a virada de "suspeito" para paciente em tratamento ativo. Uma pessoa pode
@@ -668,6 +741,8 @@ class ConfirmacaoDiagnostico(models.Model):
         "tipo de alta", max_length=30, choices=TipoAlta.choices, blank=True
     )
 
+    NORMALIZACAO = {"numero_sinan": normalizar_digitos_ou_nulo}
+
     class Meta:
         db_table = "confirmacao_diagnostico"
         verbose_name = "Confirmação de Diagnóstico"
@@ -697,7 +772,7 @@ class ConfirmacaoDiagnostico(models.Model):
         return self.data_alta is None
 
 
-class RegistroDose(models.Model):
+class RegistroDose(ModeloNormalizado):
     """Visita mensal do paciente para tomar a Poliquimioterapia (PQT).
 
     É a batida do relógio de 28 dias: a ausência de um registro novo dentro da
@@ -736,6 +811,11 @@ class RegistroDose(models.Model):
         "doses domiciliares entregues", default=0
     )
 
+    NORMALIZACAO = {
+        "tipo_cartela": normalizar_texto_livre,
+        "conduta_medica": normalizar_texto_livre,
+    }
+
     class Meta:
         db_table = "registro_doses"
         verbose_name = "Registro de Dose"
@@ -760,7 +840,7 @@ class RegistroDose(models.Model):
         return f"Dose {self.numero_dose} de {self.confirmacao.pessoa.nome_completo}"
 
 
-class MonitoramentoContato(models.Model):
+class MonitoramentoContato(ModeloNormalizado):
     """Acompanhamento preventivo anual do contato com teste rápido reagente.
 
     `apresentou_sintomas` é o gatilho que devolve o contato para a triagem: só o
@@ -787,6 +867,8 @@ class MonitoramentoContato(models.Model):
         db_column="id_pessoa",
         verbose_name="contato monitorado",
     )
+
+    NORMALIZACAO = {"conduta": normalizar_texto_livre}
 
     class Meta:
         db_table = "monitoramento_contato"
@@ -899,7 +981,7 @@ class PossuiContato(models.Model):
         return f"{self.contato.nome_completo} e {parentesco} de {indice}"
 
 
-class ValidacaoPlanejamentoFamiliar(models.Model):
+class ValidacaoPlanejamentoFamiliar(ModeloNormalizado):
     """Validação mensal da enfermagem que libera a dispensação da farmácia (ADR 06).
 
     Esta é a entidade que sustenta o requisito mais crítico do sistema. Existe um
@@ -952,6 +1034,8 @@ class ValidacaoPlanejamentoFamiliar(models.Model):
         verbose_name="profissional de enfermagem responsável",
     )
 
+    NORMALIZACAO = {"observacoes": normalizar_texto_livre}
+
     class Meta:
         db_table = "validacao_planejamento_familiar"
         verbose_name = "Validação de Planejamento Familiar"
@@ -986,7 +1070,7 @@ class ValidacaoPlanejamentoFamiliar(models.Model):
         )
 
 
-class ReacaoHansenica(models.Model):
+class ReacaoHansenica(ModeloNormalizado):
     """Reação hansênica: inflamação tratada em paralelo à PQT (ADR 06).
 
     Distingue Tratamento de Reação (sintomas em até 5 anos após a alta) de Recidiva
@@ -1045,6 +1129,8 @@ class ReacaoHansenica(models.Model):
         verbose_name="tratamento de origem",
     )
 
+    NORMALIZACAO = {"conduta": normalizar_texto_livre}
+
     class Meta:
         db_table = "reacao_hansenica"
         verbose_name = "Reação Hansênica"
@@ -1080,7 +1166,7 @@ class ReacaoHansenica(models.Model):
         return self.medicacao in self.MEDICACOES_TERATOGENICAS
 
 
-class AcompanhamentoPosAlta(models.Model):
+class AcompanhamentoPosAlta(ModeloNormalizado):
     """Controle quinquenal: acompanhamento anual por 5 anos após a cura (ADR 06).
 
     Existe para detectar falência terapêutica em pacientes que tiveram baciloscopia
@@ -1114,6 +1200,8 @@ class AcompanhamentoPosAlta(models.Model):
         verbose_name="tratamento encerrado",
     )
 
+    NORMALIZACAO = {"conduta": normalizar_texto_livre}
+
     class Meta:
         db_table = "acompanhamento_pos_alta"
         verbose_name = "Acompanhamento Pós-Alta"
@@ -1138,7 +1226,7 @@ class AcompanhamentoPosAlta(models.Model):
         return f"Ano {self.ano_acompanhamento} pós-alta de {self.confirmacao.pessoa.nome_completo}"
 
 
-class AtendimentoMultidisciplinar(models.Model):
+class AtendimentoMultidisciplinar(ModeloNormalizado):
     """Abas de Serviço Social, Fisioterapia e Psicologia (ADR 06).
 
     Um único prontuário unificado: cada especialidade grava seu atendimento na mesma
@@ -1175,6 +1263,8 @@ class AtendimentoMultidisciplinar(models.Model):
         blank=True,
         verbose_name="profissional responsável",
     )
+
+    NORMALIZACAO = {"evolucao": normalizar_texto_livre}
 
     class Meta:
         db_table = "atendimento_multidisciplinar"

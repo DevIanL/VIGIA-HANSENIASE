@@ -90,15 +90,15 @@ def test_subtrair_anos(hoje: date, anos: int, esperado: date) -> None:
 def test_faixa_etaria_respeita_o_aniversario(cliente: Client, unidade: UnidadeSaude) -> None:
     """Quem faz 30 hoje já tem 30; quem faz 30 amanhã ainda tem 29."""
     hoje = timezone.localdate()
-    fez_hoje = criar_pessoa(unidade, "Fez 30 hoje", subtrair_anos(hoje, 30))
+    fez_hoje = criar_pessoa(unidade, "Fez 30 Hoje", subtrair_anos(hoje, 30))
     faz_amanha = criar_pessoa(
-        unidade, "Faz 30 amanhã", subtrair_anos(hoje, 30) + timedelta(days=1)
+        unidade, "Faz 30 Amanhã", subtrair_anos(hoje, 30) + timedelta(days=1)
     )
     assert (fez_hoje.idade, faz_amanha.idade) == (30, 29)
 
-    assert nomes(cliente, "idade_min=30") == {"Fez 30 hoje"}
-    assert nomes(cliente, "idade_max=29") == {"Faz 30 amanhã"}
-    assert nomes(cliente, "idade_min=29&idade_max=30") == {"Fez 30 hoje", "Faz 30 amanhã"}
+    assert nomes(cliente, "idade_min=30") == {"Fez 30 Hoje"}
+    assert nomes(cliente, "idade_max=29") == {"Faz 30 Amanhã"}
+    assert nomes(cliente, "idade_min=29&idade_max=30") == {"Fez 30 Hoje", "Faz 30 Amanhã"}
 
 
 @pytest.mark.parametrize("valor", ["-1", "25.5", "abc"])
@@ -116,7 +116,7 @@ def test_filtro_clinico_olha_a_ficha_que_define_a_situacao(
         notificacao=date(2010, 1, 10), alta=date(2011, 1, 10),
     )
     criar_ficha(pessoa, Ficha.FormaClinica.VIRCHOWIANA, notificacao=date(2026, 8, 1))
-    criar_pessoa(unidade, "Sem ficha")
+    criar_pessoa(unidade, "Sem Ficha")
 
     assert nomes(cliente, "forma_clinica__in=VIRCHOWIANA") == {"Recidiva"}
     assert nomes(cliente, "forma_clinica__in=TUBERCULOIDE") == set()
@@ -131,14 +131,14 @@ def test_alerta_pqt_e_a_mesma_cor_do_dashboard(cliente: Client, unidade: Unidade
     hoje = timezone.localdate()
     faltou = criar_pessoa(unidade, "Faltou")
     criar_ficha(faltou, Ficha.FormaClinica.DIMORFA, notificacao=hoje - timedelta(days=40))
-    em_dia = criar_pessoa(unidade, "Em dia")
+    em_dia = criar_pessoa(unidade, "Em Dia")
     criar_ficha(em_dia, Ficha.FormaClinica.DIMORFA, notificacao=hoje)
 
     vermelhos = {
         a["paciente"] for a in levantar_alertas_pqt() if a["situacao"] == SITUACAO_VERMELHO
     }
     assert nomes(cliente, "alerta_pqt__in=VERMELHO") == vermelhos == {"Faltou"}
-    assert nomes(cliente, "alerta_pqt__in=EM_DIA,VERMELHO") == {"Faltou", "Em dia"}
+    assert nomes(cliente, "alerta_pqt__in=EM_DIA,VERMELHO") == {"Faltou", "Em Dia"}
 
 
 @pytest.mark.parametrize(
@@ -163,11 +163,11 @@ def test_territorio_por_texto_parcial(cliente: Client, unidade: UnidadeSaude) ->
     pessoa.bairro = "Cidade Nova"
     pessoa.acs_referencia = "Maria das Dores"
     pessoa.save()
-    criar_pessoa(unidade, "Sem bairro")
+    criar_pessoa(unidade, "Sem Bairro")
 
     assert nomes(cliente, "bairro=cidade") == {"Da Cidade Nova"}
     assert nomes(cliente, "acs_referencia=dores") == {"Da Cidade Nova"}
-    assert nomes(cliente, f"unidade__in={unidade.pk}") == {"Da Cidade Nova", "Sem bairro"}
+    assert nomes(cliente, f"unidade__in={unidade.pk}") == {"Da Cidade Nova", "Sem Bairro"}
 
 
 def test_filtro_da_fila_da_recepcao(cliente: Client, unidade: UnidadeSaude) -> None:
@@ -177,7 +177,7 @@ def test_filtro_da_fila_da_recepcao(cliente: Client, unidade: UnidadeSaude) -> N
     for nome, desfecho, origem in [
         ("Descartada UBS", desfechos.DESCARTADO, origens.UBS),
         ("Consulta UBS", desfechos.ENCAMINHADO_CONSULTA, origens.UBS),
-        ("Consulta espontânea", desfechos.ENCAMINHADO_CONSULTA, origens.DEMANDA_ESPONTANEA),
+        ("Consulta Espontânea", desfechos.ENCAMINHADO_CONSULTA, origens.DEMANDA_ESPONTANEA),
     ]:
         AtendimentoTriagem.objects.create(
             pessoa=criar_pessoa(unidade, nome), desfecho=desfecho, origem_encaminhamento=origem
@@ -190,7 +190,7 @@ def test_filtro_da_fila_da_recepcao(cliente: Client, unidade: UnidadeSaude) -> N
 
     assert nomes_triagem("desfecho__in=DESCARTADO") == {"Descartada UBS"}
     assert nomes_triagem("origem_encaminhamento__in=UBS,DEMANDA_ESPONTANEA") == {
-        "Descartada UBS", "Consulta UBS", "Consulta espontânea",
+        "Descartada UBS", "Consulta UBS", "Consulta Espontânea",
     }
     assert nomes_triagem("desfecho__in=ENCAMINHADO_CONSULTA&origem_encaminhamento__in=UBS") == {
         "Consulta UBS"
@@ -205,8 +205,8 @@ def test_filtro_da_arvore_de_contatos(cliente: Client, unidade: UnidadeSaude) ->
     resultados = PossuiContato.ResultadoTesteRapido
     for nome, tipo, resultado in [
         ("Reagente", PossuiContato.TipoContato.DOMICILIAR, resultados.REAGENTE),
-        ("Sem teste casa", PossuiContato.TipoContato.DOMICILIAR, ""),
-        ("Sem teste social", PossuiContato.TipoContato.SOCIAL, ""),
+        ("Sem Teste Casa", PossuiContato.TipoContato.DOMICILIAR, ""),
+        ("Sem Teste Social", PossuiContato.TipoContato.SOCIAL, ""),
     ]:
         PossuiContato.objects.create(
             paciente_indice=indice,
@@ -223,10 +223,10 @@ def test_filtro_da_arvore_de_contatos(cliente: Client, unidade: UnidadeSaude) ->
         return {v["contato_nome"] for v in resposta.json()["results"]}
 
     assert nomes_contato("resultado_teste_rapido__in=SEM_REGISTRO&tipo_contato__in=DOMICILIAR") == {
-        "Sem teste casa"
+        "Sem Teste Casa"
     }
     assert nomes_contato("resultado_teste_rapido__in=REAGENTE,SEM_REGISTRO") == {
-        "Reagente", "Sem teste casa", "Sem teste social",
+        "Reagente", "Sem Teste Casa", "Sem Teste Social",
     }
     assert nomes_contato("teste_de=2026-08-01&teste_ate=2026-09-30") == {"Reagente"}
     assert nomes_contato("contato__status_geral__in=SUSPEITO&ordering=-contato__nome_completo")

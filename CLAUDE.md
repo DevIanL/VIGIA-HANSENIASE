@@ -124,6 +124,12 @@ VIGIA-HANSENIASE/
   `CASCADE` **só** em `Lesao → AvaliacaoClinica`, onde a lesão não existe fora da avaliação.
 - **Campos de texto opcionais usam `blank=True`** (string vazia), não `null=True`. `null=True` fica
   para data, número e FK.
+- **Texto gravado sempre na forma canônica** (`vigilancia/normalizacao.py`). Cada model
+  herda `ModeloNormalizado` e declara `NORMALIZACAO` (campo → função): nomes, endereço e
+  bairro com iniciais maiúsculas ("Maria da Silva"), acentos mantidos; telefone, cartão SUS
+  e número SINAN só com dígitos (máscara é da tela); RG em maiúsculo sem pontuação; texto
+  clínico só perde espaço sobrando, a caixa não muda. O `save()` e o `SerializerNormalizado`
+  (antes da validação) aplicam o mesmo mapa. Campo de texto novo entra no mapa.
 - **Type hints em todo método** — `mypy` roda em modo `strict`.
 - `migrations/` e `.venv/` estão fora do ruff e do mypy.
 
