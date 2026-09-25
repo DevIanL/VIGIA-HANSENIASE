@@ -3,16 +3,21 @@
  *
  * Usada pela aba Pacientes (que abre o prontuário completo) e pelas abas de
  * avaliação do painel (que abrem direto a avaliação escolhida). Só o destino do
- * link muda — a busca e o filtro são os mesmos.
+ * link muda — a busca e os filtros são os mesmos.
+ *
+ * Filtros, ordem e página vivem na URL (`useFiltrosNaUrl`); quem filtra é sempre
+ * o backend, inclusive as regras clínicas (idade, ficha SINAN atual, alerta PQT).
  */
 
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
 import { listarPessoas } from "../api/recursos";
 import { contar, formatarData } from "../formato";
-import { RotuloStatusGeral, StatusGeral, opcoes, type IPessoa } from "../types";
+import { RotuloStatusGeral, StatusGeral, type IPessoa } from "../types";
+import { BarraFiltros } from "./filtros/BarraFiltros";
+import { Paginacao } from "./filtros/Paginacao";
+import { useFiltrosNaUrl } from "./filtros/useFiltrosNaUrl";
 
 const CORES_STATUS: Record<StatusGeral, string> = {
   EM_TRATAMENTO: "bg-teal-100 text-teal-800",
@@ -26,6 +31,20 @@ const CORES_STATUS: Record<StatusGeral, string> = {
   TRANSFERIDO: "bg-slate-200 text-slate-700",
 };
 
+/**
+ * Colunas e o `ordering` crescente de cada uma. Idade crescente é nascimento
+ * decrescente. Precisam constar em `ordering_fields` do `PessoaViewSet`.
+ */
+const COLUNAS: { rotulo: string; ordem?: string }[] = [
+  { rotulo: "Pessoa", ordem: "nome_completo" },
+  { rotulo: "Idade", ordem: "-data_nascimento" },
+  { rotulo: "Situação", ordem: "status_geral" },
+  { rotulo: "Territorialização", ordem: "unidade__nome_unidade" },
+  { rotulo: "Telefone" },
+];
+
+const inverter = (ordem: string) => (ordem.startsWith("-") ? ordem.slice(1) : `-${ordem}`);
+
 function Linha({ pessoa, destino }: { pessoa: IPessoa; destino: string }) {
   return (
     <tr className="hover:bg-slate-50">
@@ -34,10 +53,10 @@ function Linha({ pessoa, destino }: { pessoa: IPessoa; destino: string }) {
           {pessoa.nome_completo}
         </Link>
         <div className="text-xs text-slate-500">
-          {formatarData(pessoa.data_nascimento)} · {pessoa.idade} anos ·{" "}
-          {pessoa.cartao_sus ?? "sem cartão SUS"}
+          {formatarData(pessoa.data_nascimento)} · {pessoa.cartao_sus ?? "sem cartão SUS"}
         </div>
       </td>
+      <td className="whitespace-nowrap px-4 py-3 text-slate-600">{pessoa.idade} anos</td>
       <td className="px-4 py-3">
         <span
           className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${CORES_STATUS[pessoa.status_geral]}`}
@@ -56,9 +75,6 @@ function Linha({ pessoa, destino }: { pessoa: IPessoa; destino: string }) {
   );
 }
 
-/** Valor do `<select>` que representa o recorte padrão do módulo. */
-const PADRAO = "__padrao__";
-
 export function TabelaPessoas({
   destino,
   statusPadrao = [],
@@ -67,63 +83,28 @@ export function TabelaPessoas({
   /** Situações que a lista mostra ao abrir; vazio = todas. */
   statusPadrao?: readonly StatusGeral[];
 }) {
-  const temPadrao = statusPadrao.length > 0;
-  const [termo, setTermo] = useState("");
-  const [status, setStatus] = useState<StatusGeral | "" | typeof PADRAO>(
-    temPadrao ? PADRAO : "",
-  );
-
-  const recortePadrao = statusPadrao.map((s) => RotuloStatusGeral[s]).join(", ");
-  const recorteAtivo =
-    status === PADRAO ? recortePadrao : status ? RotuloStatusGeral[status] : "todas as situações";
+  const estado = useFiltrosNaUrl(statusPadrao);
 
   const pessoas = useQuery({
-    queryKey: ["pessoas", termo.trim(), status, statusPadrao],
-    queryFn: () =>
-      listarPessoas({
-        search: termo.trim() || undefined,
-        status_geral: status && status !== PADRAO ? status : undefined,
-        status_geral__in: status === PADRAO ? statusPadrao.join(",") : undefined,
-        ordering: "nome_completo",
-      }),
+    queryKey: ["pessoas", estado.parametrosApi],
+    queryFn: () => listarPessoas(estado.parametrosApi),
+    // Mantém a página anterior na tela enquanto a próxima carrega: sem piscar.
+    placeholderData: keepPreviousData,
   });
 
   const lista = pessoas.data?.results ?? [];
+  const total = pessoas.data?.count ?? 0;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap gap-3">
-        <input
-          value={termo}
-          onChange={(e) => setTermo(e.target.value)}
-          placeholder="Buscar por nome, cartão SUS ou nome da mãe"
-          aria-label="Buscar pessoa"
-          className="min-w-64 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
-        />
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value as StatusGeral | "" | typeof PADRAO)}
-          aria-label="Filtrar por situação"
-          className="max-w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
-        >
-          {temPadrao && <option value={PADRAO}>Padrão deste módulo ({recortePadrao})</option>}
-          <option value="">Todas as situações</option>
-          {opcoes(RotuloStatusGeral).map((o) => (
-            <option key={o.valor} value={o.valor}>
-              {o.rotulo}
-            </option>
-          ))}
-        </select>
-      </div>
+      <BarraFiltros estado={estado} />
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 px-4 py-3">
-          <div>
-            <h2 className="font-semibold">Resultados</h2>
-            <p className="text-xs text-slate-500">Mostrando: {recorteAtivo}</p>
-          </div>
+          <h2 className="font-semibold">Resultados</h2>
           <span className="text-xs text-slate-500">
-            {contar(pessoas.data?.count ?? 0, "pessoa")}
+            {pessoas.isFetching && !pessoas.isPending ? "Atualizando… · " : ""}
+            {contar(total, "pessoa")}
           </span>
         </header>
 
@@ -138,23 +119,54 @@ export function TabelaPessoas({
             Nenhuma pessoa encontrada com esses critérios.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[48rem] text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th scope="col" className="px-4 py-2 font-medium">Pessoa</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Situação</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Territorialização</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Telefone</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {lista.map((p) => (
-                  <Linha key={p.id_pessoa} pessoa={p} destino={destino(p)} />
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[52rem] text-sm">
+                <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    {COLUNAS.map(({ rotulo, ordem }) => {
+                      if (!ordem) {
+                        return (
+                          <th key={rotulo} scope="col" className="px-4 py-2 font-medium">
+                            {rotulo}
+                          </th>
+                        );
+                      }
+                      const crescente = estado.ordem === ordem;
+                      const decrescente = estado.ordem === inverter(ordem);
+                      return (
+                        <th
+                          key={rotulo}
+                          scope="col"
+                          aria-sort={
+                            crescente ? "ascending" : decrescente ? "descending" : "none"
+                          }
+                          className="px-4 py-2 font-medium"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => estado.definirOrdem(crescente ? inverter(ordem) : ordem)}
+                            className="inline-flex items-center gap-1 uppercase tracking-wide hover:text-teal-800"
+                          >
+                            {rotulo}
+                            <span aria-hidden="true" className="w-3 text-teal-700">
+                              {crescente ? "▲" : decrescente ? "▼" : ""}
+                            </span>
+                          </button>
+                        </th>
+                      );
+                    })}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {lista.map((p) => (
+                    <Linha key={p.id_pessoa} pessoa={p} destino={destino(p)} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Paginacao pagina={estado.pagina} total={total} aoMudar={estado.definirPagina} />
+          </>
         )}
       </section>
     </div>
