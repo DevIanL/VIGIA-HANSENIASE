@@ -117,6 +117,10 @@ services:
 
   frontend:
     build: ./frontend
+    # O node_modules vive num volume anonimo que sobrevive ate a um --build:
+    # sem este npm install, dependencia nova no package.json nunca chega ao
+    # container (foi o que quebrou o recharts do dashboard).
+    command: sh -c "npm install && npm run dev -- --host"
     environment:
       # Dentro do container, localhost:8000 seria o proprio frontend.
       VITE_API_PROXY_TARGET: http://backend:8000
