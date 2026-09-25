@@ -368,6 +368,16 @@ function PainelAvaliacao({ avaliacao }: { avaliacao: IAvaliacaoClinica }) {
             })
           }
           aoSelecionar={selecionar}
+          pendente={
+            editor?.id === null
+              ? {
+                  x: editor.dados.coordenada_x,
+                  y: editor.dados.coordenada_y,
+                  regiao: editor.dados.regiao_anatomica,
+                }
+              : null
+          }
+          regiaoAtiva={editor?.dados.regiao_anatomica ?? null}
         />
         <p className="text-sm text-slate-500">
           Clique sobre o corpo para marcar uma lesão, ou sobre uma marca existente para
@@ -404,8 +414,8 @@ function PainelAvaliacao({ avaliacao }: { avaliacao: IAvaliacaoClinica }) {
         )}
       </div>
 
+      {/* O editor vem antes da anamnese: fica ao lado do mapa, onde o olho já está. */}
       <div className="space-y-6">
-        <Anamnese key={avaliacao.id_avaliacao_clinica} avaliacao={avaliacao} />
         {editor !== null ? (
           <EditorDeLesao
             editor={editor}
@@ -420,6 +430,7 @@ function PainelAvaliacao({ avaliacao }: { avaliacao: IAvaliacaoClinica }) {
             Nenhuma lesão selecionada. Clique no mapa ao lado para começar.
           </p>
         )}
+        <Anamnese key={avaliacao.id_avaliacao_clinica} avaliacao={avaliacao} />
       </div>
     </div>
   );

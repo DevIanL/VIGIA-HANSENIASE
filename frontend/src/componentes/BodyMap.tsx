@@ -111,17 +111,35 @@ function corDaMarca(lesao: ILesao): string {
   return "#0d9488";
 }
 
+/** A região em edição fica pintada: é o retorno de que o clique foi registrado. */
+function classeDaRegiao(ativa: boolean): string {
+  return ativa
+    ? "fill-teal-100 stroke-teal-600"
+    : "fill-slate-100 stroke-slate-300 hover:fill-teal-50";
+}
+
+interface IPonto {
+  x: number;
+  y: number;
+  regiao: string;
+}
+
 export function BodyMap({
   lesoes,
   selecionada,
   aoMarcar,
   aoSelecionar,
+  pendente = null,
+  regiaoAtiva = null,
   somenteLeitura = false,
 }: {
   lesoes: ILesao[];
   selecionada: string | null;
-  aoMarcar: (ponto: { x: number; y: number; regiao: string }) => void;
+  aoMarcar: (ponto: IPonto) => void;
   aoSelecionar: (id: string) => void;
+  /** Lesão em edição que ainda não foi gravada — sem isto ela seria invisível no mapa. */
+  pendente?: IPonto | null;
+  regiaoAtiva?: string | null;
   somenteLeitura?: boolean;
 }) {
   function clicar(evento: MouseEvent<SVGSVGElement>) {
@@ -151,8 +169,9 @@ export function BodyMap({
         role="img"
         aria-label="Mapa corporal para marcação de lesões, vistas frontal e posterior"
       >
-        {REGIOES.map((r) =>
-          r.forma === "rect" ? (
+        {REGIOES.map((r) => {
+          const ativa = r.nome === regiaoAtiva;
+          return r.forma === "rect" ? (
             <rect
               key={r.nome}
               data-regiao={r.nome}
@@ -161,8 +180,8 @@ export function BodyMap({
               width={r.w}
               height={r.h}
               rx={4}
-              className="fill-slate-100 stroke-slate-300 hover:fill-teal-50"
-              strokeWidth={0.8}
+              className={classeDaRegiao(ativa)}
+              strokeWidth={ativa ? 1.4 : 0.8}
             >
               <title>{r.nome}</title>
             </rect>
@@ -174,13 +193,13 @@ export function BodyMap({
               cy={r.y}
               rx={r.w}
               ry={r.h}
-              className="fill-slate-100 stroke-slate-300 hover:fill-teal-50"
-              strokeWidth={0.8}
+              className={classeDaRegiao(ativa)}
+              strokeWidth={ativa ? 1.4 : 0.8}
             >
               <title>{r.nome}</title>
             </ellipse>
-          ),
-        )}
+          );
+        })}
 
         {lesoes.map((lesao, indice) => {
           const ativa = lesao.id_lesao === selecionada;
@@ -216,10 +235,49 @@ export function BodyMap({
             </g>
           );
         })}
+
+        {pendente !== null && (
+          <g
+            transform={`translate(${pendente.x * LARGURA} ${pendente.y * ALTURA})`}
+            pointerEvents="none"
+          >
+            {/* Anel pulsante: chama o olho para o ponto recém-clicado. */}
+            <circle r={5} fill="none" stroke="#0d9488" strokeWidth={1.2} strokeDasharray="2 1.5">
+              <animate attributeName="r" values="5;9;5" dur="1.6s" repeatCount="indefinite" />
+              <animate
+                attributeName="opacity"
+                values="1;0.2;1"
+                dur="1.6s"
+                repeatCount="indefinite"
+              />
+            </circle>
+            <circle r={4.5} fill="#0d9488" stroke="#ffffff" strokeWidth={1} />
+            <text
+              textAnchor="middle"
+              dy={2.2}
+              fontSize={7}
+              fill="#ffffff"
+              fontWeight="bold"
+            >
+              +
+            </text>
+            <title>{`Nova lesão — ${pendente.regiao}`}</title>
+          </g>
+        )}
       </svg>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
         <span className="font-medium">Cor da marca:</span>
+        {pendente !== null && (
+          <span className="inline-flex items-center gap-1.5 font-medium text-teal-700">
+            <span
+              className="inline-block h-2.5 w-2.5 animate-pulse rounded-full ring-2 ring-teal-600 ring-offset-1"
+              style={{ backgroundColor: "#0d9488" }}
+              aria-hidden="true"
+            />
+            nova lesão (não gravada)
+          </span>
+        )}
         {[
           ["#dc2626", "sensibilidade ausente"],
           ["#f59e0b", "sensibilidade diminuída"],
