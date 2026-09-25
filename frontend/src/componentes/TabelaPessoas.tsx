@@ -16,6 +16,8 @@ import { listarPessoas } from "../api/recursos";
 import { contar, formatarData } from "../formato";
 import { RotuloStatusGeral, StatusGeral, type IPessoa } from "../types";
 import { BarraFiltros } from "./filtros/BarraFiltros";
+import { CabecalhoOrdenavel, type Coluna } from "./filtros/CabecalhoOrdenavel";
+import { FILTROS_PESSOA } from "./filtros/definicoes";
 import { Paginacao } from "./filtros/Paginacao";
 import { useFiltrosNaUrl } from "./filtros/useFiltrosNaUrl";
 
@@ -35,15 +37,13 @@ const CORES_STATUS: Record<StatusGeral, string> = {
  * Colunas e o `ordering` crescente de cada uma. Idade crescente é nascimento
  * decrescente. Precisam constar em `ordering_fields` do `PessoaViewSet`.
  */
-const COLUNAS: { rotulo: string; ordem?: string }[] = [
+const COLUNAS: readonly Coluna[] = [
   { rotulo: "Pessoa", ordem: "nome_completo" },
   { rotulo: "Idade", ordem: "-data_nascimento" },
   { rotulo: "Situação", ordem: "status_geral" },
   { rotulo: "Territorialização", ordem: "unidade__nome_unidade" },
   { rotulo: "Telefone" },
 ];
-
-const inverter = (ordem: string) => (ordem.startsWith("-") ? ordem.slice(1) : `-${ordem}`);
 
 function Linha({ pessoa, destino }: { pessoa: IPessoa; destino: string }) {
   return (
@@ -83,7 +83,11 @@ export function TabelaPessoas({
   /** Situações que a lista mostra ao abrir; vazio = todas. */
   statusPadrao?: readonly StatusGeral[];
 }) {
-  const estado = useFiltrosNaUrl(statusPadrao);
+  const estado = useFiltrosNaUrl({
+    definicoes: FILTROS_PESSOA,
+    padroes: { status_geral__in: statusPadrao.join(",") },
+    ordemPadrao: "nome_completo",
+  });
 
   const pessoas = useQuery({
     queryKey: ["pessoas", estado.parametrosApi],
@@ -97,7 +101,7 @@ export function TabelaPessoas({
 
   return (
     <div className="space-y-6">
-      <BarraFiltros estado={estado} />
+      <BarraFiltros estado={estado} placeholder="Buscar por nome, cartão SUS ou nome da mãe" />
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 px-4 py-3">
@@ -122,42 +126,11 @@ export function TabelaPessoas({
           <>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[52rem] text-sm">
-                <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                  <tr>
-                    {COLUNAS.map(({ rotulo, ordem }) => {
-                      if (!ordem) {
-                        return (
-                          <th key={rotulo} scope="col" className="px-4 py-2 font-medium">
-                            {rotulo}
-                          </th>
-                        );
-                      }
-                      const crescente = estado.ordem === ordem;
-                      const decrescente = estado.ordem === inverter(ordem);
-                      return (
-                        <th
-                          key={rotulo}
-                          scope="col"
-                          aria-sort={
-                            crescente ? "ascending" : decrescente ? "descending" : "none"
-                          }
-                          className="px-4 py-2 font-medium"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => estado.definirOrdem(crescente ? inverter(ordem) : ordem)}
-                            className="inline-flex items-center gap-1 uppercase tracking-wide hover:text-teal-800"
-                          >
-                            {rotulo}
-                            <span aria-hidden="true" className="w-3 text-teal-700">
-                              {crescente ? "▲" : decrescente ? "▼" : ""}
-                            </span>
-                          </button>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
+                <CabecalhoOrdenavel
+                  colunas={COLUNAS}
+                  ordem={estado.ordem}
+                  aoOrdenar={estado.definirOrdem}
+                />
                 <tbody className="divide-y divide-slate-100">
                   {lista.map((p) => (
                     <Linha key={p.id_pessoa} pessoa={p} destino={destino(p)} />

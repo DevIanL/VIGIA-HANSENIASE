@@ -1,18 +1,20 @@
 /**
- * Filtros disponíveis na tabela de pessoas.
+ * Filtros disponíveis nas tabelas com barra de filtros.
  *
  * Cada entrada diz qual parâmetro da API ela preenche — o mesmo nome vai para a
  * URL da tela, então um link copiado reabre exatamente o mesmo recorte. Os nomes
- * precisam existir em `FiltroPessoa` (`vigilancia/filtros.py`): o backend recusa
- * com 400 qualquer parâmetro que não conheça.
+ * precisam existir no FilterSet do endpoint (`vigilancia/filtros.py`): o backend
+ * recusa com 400 qualquer parâmetro que não conheça.
  */
 
 import {
   RotuloClassificacaoOperacional,
   RotuloCor,
+  RotuloDesfechoTriagem,
   RotuloEsquemaTerapeutico,
   RotuloFormaClinica,
   RotuloModoDeteccao,
+  RotuloOrigemEncaminhamento,
   RotuloSexo,
   RotuloSituacaoAlerta,
   RotuloStatusGeral,
@@ -20,13 +22,11 @@ import {
   type IOpcao,
 } from "../../types";
 
-export const GRUPOS = ["Cadastro", "Território", "Ficha SINAN atual", "Tratamento"] as const;
-export type Grupo = (typeof GRUPOS)[number];
-
 interface Base {
   chave: string;
   rotulo: string;
-  grupo: Grupo;
+  /** Seção do menu "+ Filtro"; as seções aparecem na ordem da lista de definições. */
+  grupo: string;
 }
 
 /** Várias escolhas de um domínio fechado; vira `param=A,B`. */
@@ -69,12 +69,9 @@ export type DefinicaoFiltro =
   | FiltroBooleano
   | FiltroIntervalo;
 
-/** Chave do filtro de situação: é o único que pode ter um padrão por módulo. */
-export const CHAVE_SITUACAO = "situacao";
-
 export const FILTROS_PESSOA: readonly DefinicaoFiltro[] = [
   {
-    chave: CHAVE_SITUACAO,
+    chave: "situacao",
     rotulo: "Situação",
     grupo: "Cadastro",
     tipo: "multi",
@@ -171,7 +168,40 @@ export const FILTROS_PESSOA: readonly DefinicaoFiltro[] = [
   { chave: "alta", rotulo: "Alta", grupo: "Tratamento", tipo: "intervalo-data", de: "alta_de", ate: "alta_ate" },
 ];
 
+/** Fila da recepção — `FiltroTriagem`. */
+export const FILTROS_TRIAGEM: readonly DefinicaoFiltro[] = [
+  {
+    chave: "data",
+    rotulo: "Data do atendimento",
+    grupo: "Atendimento",
+    tipo: "intervalo-data",
+    de: "data_hora_atendimento__date__gte",
+    ate: "data_hora_atendimento__date__lte",
+  },
+  {
+    chave: "desfecho",
+    rotulo: "Desfecho",
+    grupo: "Atendimento",
+    tipo: "multi",
+    parametro: "desfecho__in",
+    opcoes: opcoes(RotuloDesfechoTriagem),
+  },
+  {
+    chave: "origem",
+    rotulo: "Origem",
+    grupo: "Atendimento",
+    tipo: "multi",
+    parametro: "origem_encaminhamento__in",
+    opcoes: opcoes(RotuloOrigemEncaminhamento),
+  },
+];
+
 /** Parâmetros da URL/API que um filtro ocupa. */
 export function parametrosDo(filtro: DefinicaoFiltro): string[] {
   return "de" in filtro ? [filtro.de, filtro.ate] : [filtro.parametro];
+}
+
+/** Seções do menu, na ordem em que aparecem na lista de definições. */
+export function gruposDe(definicoes: readonly DefinicaoFiltro[]): string[] {
+  return [...new Set(definicoes.map((f) => f.grupo))];
 }

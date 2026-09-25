@@ -1,5 +1,5 @@
 /**
- * Estado da tabela de pessoas guardado na URL.
+ * Estado de uma tabela com barra de filtros, guardado na URL.
  *
  * Recarregar a página, usar o botão "voltar" ou mandar o link para um colega
  * reabre o mesmo recorte. Os nomes dos parâmetros são os da API (ver
@@ -8,44 +8,51 @@
 
 import { useSearchParams } from "react-router-dom";
 
-import type { StatusGeral } from "../../types";
-import { FILTROS_PESSOA, parametrosDo } from "./definicoes";
-
-const PARAMETRO_SITUACAO = "status_geral__in";
+import { parametrosDo, type DefinicaoFiltro } from "./definicoes";
 
 /**
- * Valor de URL que desliga o recorte padrão do módulo.
+ * Valor de URL que desliga um padrão.
  *
- * Sem ele, "nenhum parâmetro de situação" teria de significar duas coisas: "use o
- * padrão" ao abrir a tela e "todas" depois que o usuário remove o chip.
+ * Sem ele, "parâmetro ausente" teria de significar duas coisas: "use o padrão" ao
+ * abrir a tela e "sem filtro" depois que o usuário remove o chip.
  */
-const TODAS = "todas";
-
-export const ORDEM_PADRAO = "nome_completo";
-
-const PARAMETROS_DE_FILTRO = FILTROS_PESSOA.flatMap(parametrosDo);
+const DESLIGADO = "todas";
 
 export type Mudancas = Record<string, string | undefined>;
 
-export function useFiltrosNaUrl(statusPadrao: readonly StatusGeral[]) {
+export function useFiltrosNaUrl({
+  definicoes,
+  padroes = {},
+  ordemPadrao,
+}: {
+  definicoes: readonly DefinicaoFiltro[];
+  /** Valor de cada parâmetro quando ele não está na URL (ex.: o recorte do módulo). */
+  padroes?: Record<string, string>;
+  ordemPadrao: string;
+}) {
   const [url, setUrl] = useSearchParams();
-  const temPadrao = statusPadrao.length > 0;
-
-  const situacaoNaUrl = url.get(PARAMETRO_SITUACAO);
-  const usandoPadrao = temPadrao && situacaoNaUrl === null;
+  const parametrosDeFiltro = definicoes.flatMap(parametrosDo);
+  const temPadrao = (p: string) => Boolean(padroes[p]);
 
   const valores: Record<string, string> = {};
-  for (const parametro of PARAMETROS_DE_FILTRO) {
-    valores[parametro] = url.get(parametro) ?? "";
+  for (const parametro of parametrosDeFiltro) {
+    const naUrl = url.get(parametro);
+    valores[parametro] =
+      naUrl === null ? (padroes[parametro] ?? "") : naUrl === DESLIGADO ? "" : naUrl;
   }
-  valores[PARAMETRO_SITUACAO] = usandoPadrao
-    ? statusPadrao.join(",")
-    : situacaoNaUrl === TODAS
-      ? ""
-      : (situacaoNaUrl ?? "");
+
+  /** Filtros que estão valendo só por causa do padrão (o usuário não mexeu neles). */
+  const emPadrao = new Set(
+    definicoes
+      .filter((f) => {
+        const ps = parametrosDo(f);
+        return ps.some(temPadrao) && ps.every((p) => !url.has(p));
+      })
+      .map((f) => f.chave),
+  );
 
   const busca = url.get("busca") ?? "";
-  const ordem = url.get("ordem") ?? ORDEM_PADRAO;
+  const ordem = url.get("ordem") ?? ordemPadrao;
   const pagina = Math.max(1, Number(url.get("pagina")) || 1);
 
   /** Aplica as mudanças; qualquer uma delas, exceto a própria página, volta à página 1. */
@@ -64,18 +71,18 @@ export function useFiltrosNaUrl(statusPadrao: readonly StatusGeral[]) {
     );
   }
 
-  /** Grava o valor de filtros; situação vazia com padrão de módulo vira "todas". */
+  /** Grava filtros; esvaziar um parâmetro que tem padrão o desliga em vez de restaurá-lo. */
   function definirFiltros(mudancas: Mudancas) {
-    const ajustadas = { ...mudancas };
-    if (PARAMETRO_SITUACAO in ajustadas && !ajustadas[PARAMETRO_SITUACAO] && temPadrao) {
-      ajustadas[PARAMETRO_SITUACAO] = TODAS;
-    }
-    alterar(ajustadas);
+    alterar(
+      Object.fromEntries(
+        Object.entries(mudancas).map(([p, v]) => [p, !v && temPadrao(p) ? DESLIGADO : v]),
+      ),
+    );
   }
 
-  /** Remove todos os filtros e a busca; a situação volta ao padrão do módulo. */
+  /** Remove todos os filtros e a busca; os padrões voltam a valer. */
   function limpar() {
-    alterar(Object.fromEntries([...PARAMETROS_DE_FILTRO, "busca"].map((p) => [p, undefined])));
+    alterar(Object.fromEntries([...parametrosDeFiltro, "busca"].map((p) => [p, undefined])));
   }
 
   const parametrosApi: Record<string, string | number | undefined> = {
@@ -85,13 +92,14 @@ export function useFiltrosNaUrl(statusPadrao: readonly StatusGeral[]) {
     page: pagina,
   };
 
+  // "Limpar tudo" só faz sentido se há algo além dos padrões.
   const algumFiltro =
-    busca.trim() !== "" ||
-    PARAMETROS_DE_FILTRO.some((p) => valores[p] !== "" && !(p === PARAMETRO_SITUACAO && usandoPadrao));
+    busca.trim() !== "" || parametrosDeFiltro.some((p) => url.has(p));
 
   return {
+    definicoes,
     valores,
-    usandoPadrao,
+    emPadrao,
     busca,
     ordem,
     pagina,
@@ -102,7 +110,7 @@ export function useFiltrosNaUrl(statusPadrao: readonly StatusGeral[]) {
     // A busca substitui a entrada do histórico: senão cada tecla viraria um "voltar".
     definirBusca: (texto: string) => alterar({ busca: texto }, true),
     definirOrdem: (novaOrdem: string) =>
-      alterar({ ordem: novaOrdem === ORDEM_PADRAO ? undefined : novaOrdem }),
+      alterar({ ordem: novaOrdem === ordemPadrao ? undefined : novaOrdem }),
     definirPagina: (novaPagina: number) =>
       alterar({ pagina: novaPagina > 1 ? String(novaPagina) : undefined }),
   };

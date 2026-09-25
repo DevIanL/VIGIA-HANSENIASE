@@ -16,7 +16,12 @@ from django.test import Client
 from django.utils import timezone
 
 from vigilancia.filtros import subtrair_anos
-from vigilancia.models import ConfirmacaoDiagnostico, Pessoa, UnidadeSaude
+from vigilancia.models import (
+    AtendimentoTriagem,
+    ConfirmacaoDiagnostico,
+    Pessoa,
+    UnidadeSaude,
+)
 from vigilancia.tasks import SITUACAO_VERMELHO, levantar_alertas_pqt
 
 Ficha = ConfirmacaoDiagnostico
@@ -162,3 +167,32 @@ def test_territorio_por_texto_parcial(cliente: Client, unidade: UnidadeSaude) ->
     assert nomes(cliente, "bairro=cidade") == {"Da Cidade Nova"}
     assert nomes(cliente, "acs_referencia=dores") == {"Da Cidade Nova"}
     assert nomes(cliente, f"unidade__in={unidade.pk}") == {"Da Cidade Nova", "Sem bairro"}
+
+
+def test_filtro_da_fila_da_recepcao(cliente: Client, unidade: UnidadeSaude) -> None:
+    """Desfecho e origem aceitam várias escolhas; a lista vem só com o recorte pedido."""
+    desfechos = AtendimentoTriagem.Desfecho
+    origens = AtendimentoTriagem.OrigemEncaminhamento
+    for nome, desfecho, origem in [
+        ("Descartada UBS", desfechos.DESCARTADO, origens.UBS),
+        ("Consulta UBS", desfechos.ENCAMINHADO_CONSULTA, origens.UBS),
+        ("Consulta espontânea", desfechos.ENCAMINHADO_CONSULTA, origens.DEMANDA_ESPONTANEA),
+    ]:
+        AtendimentoTriagem.objects.create(
+            pessoa=criar_pessoa(unidade, nome), desfecho=desfecho, origem_encaminhamento=origem
+        )
+
+    def nomes_triagem(consulta: str) -> set[str]:
+        resposta = cliente.get(f"/api/triagens/?{consulta}")
+        assert resposta.status_code == 200, resposta.json()
+        return {t["pessoa_nome"] for t in resposta.json()["results"]}
+
+    assert nomes_triagem("desfecho__in=DESCARTADO") == {"Descartada UBS"}
+    assert nomes_triagem("origem_encaminhamento__in=UBS,DEMANDA_ESPONTANEA") == {
+        "Descartada UBS", "Consulta UBS", "Consulta espontânea",
+    }
+    assert nomes_triagem("desfecho__in=ENCAMINHADO_CONSULTA&origem_encaminhamento__in=UBS") == {
+        "Consulta UBS"
+    }
+    assert nomes_triagem("ordering=-pessoa__nome_completo")
+    assert cliente.get("/api/triagens/?desfecho__in=NAO_EXISTE").status_code == 400

@@ -48,7 +48,7 @@ from vigilancia.ans import (
     ficha_em_branco,
 )
 from vigilancia.farmacia import avaliar_dispensacao
-from vigilancia.filtros import FiltroPessoa
+from vigilancia.filtros import FiltroPessoa, FiltroTriagem
 from vigilancia.indicadores import aniversario, montar_painel
 from vigilancia.models import (
     AcompanhamentoPosAlta,
@@ -140,15 +140,9 @@ class AtendimentoTriagemViewSet(viewsets.ModelViewSet[AtendimentoTriagem]):
 
     queryset = AtendimentoTriagem.objects.select_related("pessoa")
     serializer_class = AtendimentoTriagemSerializer
-    filterset_fields = {
-        "pessoa": ["exact"],
-        "desfecho": ["exact"],
-        "origem_encaminhamento": ["exact"],
-        # A fila do dia e a consulta mais frequente da recepcao.
-        "data_hora_atendimento": ["date", "date__gte", "date__lte"],
-    }
+    filterset_class = FiltroTriagem
     search_fields = ("pessoa__nome_completo",)
-    ordering_fields = ("data_hora_atendimento",)
+    ordering_fields = ("data_hora_atendimento", "pessoa__nome_completo")
 
     def perform_create(self, serializer: BaseSerializer[AtendimentoTriagem]) -> None:
         aplicar_desfecho_triagem(serializer.save())

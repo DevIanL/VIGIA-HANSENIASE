@@ -11,13 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { listarUnidades } from "../../api/recursos";
 import { formatarData } from "../../formato";
 import type { IUnidadeSaude } from "../../types";
-import {
-  CHAVE_SITUACAO,
-  FILTROS_PESSOA,
-  GRUPOS,
-  parametrosDo,
-  type DefinicaoFiltro,
-} from "./definicoes";
+import { gruposDe, parametrosDo, type DefinicaoFiltro } from "./definicoes";
 import { EditorFiltro } from "./EditorFiltro";
 import type { EstadoFiltros } from "./useFiltrosNaUrl";
 
@@ -52,6 +46,7 @@ function resumo(
       const de = valores[filtro.de];
       const ate = valores[filtro.ate];
       const sufixo = filtro.unidade ? ` ${filtro.unidade}` : "";
+      if (de && de === ate) return `em ${fmt(de)}${sufixo}`;
       if (de && ate) return `${fmt(de)} – ${fmt(ate)}${sufixo}`;
       if (de) return `a partir de ${fmt(de)}${sufixo}`;
       return `até ${fmt(ate)}${sufixo}`;
@@ -59,12 +54,25 @@ function resumo(
   }
 }
 
-export function BarraFiltros({ estado }: { estado: EstadoFiltros }) {
-  const { valores, usandoPadrao } = estado;
+export function BarraFiltros({
+  estado,
+  placeholder,
+  rotuloPadrao = "padrão do módulo",
+}: {
+  estado: EstadoFiltros;
+  placeholder: string;
+  /** Como o chip de um filtro que vale por padrão se identifica. */
+  rotuloPadrao?: string;
+}) {
+  const { definicoes, valores, emPadrao } = estado;
   const [aberto, setAberto] = useState<string | null>(null);
   const caixa = useRef<HTMLDivElement>(null);
 
-  const unidades = useQuery({ queryKey: ["unidades"], queryFn: listarUnidades });
+  const unidades = useQuery({
+    queryKey: ["unidades"],
+    queryFn: listarUnidades,
+    enabled: definicoes.some((f) => f.tipo === "unidade"),
+  });
   const listaUnidades = unidades.data?.results ?? [];
 
   // Clique fora ou Esc fecham o popover.
@@ -84,9 +92,9 @@ export function BarraFiltros({ estado }: { estado: EstadoFiltros }) {
     };
   }, [aberto]);
 
-  const ativos = FILTROS_PESSOA.filter((f) => parametrosDo(f).some((p) => valores[p]));
-  const disponiveis = FILTROS_PESSOA.filter((f) => !ativos.includes(f));
-  const emEdicao = FILTROS_PESSOA.find((f) => f.chave === aberto);
+  const ativos = definicoes.filter((f) => parametrosDo(f).some((p) => valores[p]));
+  const disponiveis = definicoes.filter((f) => !ativos.includes(f));
+  const emEdicao = definicoes.find((f) => f.chave === aberto);
 
   const remover = (filtro: DefinicaoFiltro) =>
     estado.definirFiltros(Object.fromEntries(parametrosDo(filtro).map((p) => [p, undefined])));
@@ -98,7 +106,7 @@ export function BarraFiltros({ estado }: { estado: EstadoFiltros }) {
           type="search"
           value={estado.busca}
           onChange={(e) => estado.definirBusca(e.target.value)}
-          placeholder="Buscar por nome, cartão SUS ou nome da mãe"
+          placeholder={placeholder}
           aria-label="Buscar pessoa"
           className="min-w-64 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500"
         />
@@ -116,7 +124,7 @@ export function BarraFiltros({ estado }: { estado: EstadoFiltros }) {
       {(ativos.length > 0 || estado.algumFiltro) && (
         <ul className="flex flex-wrap items-center gap-2" aria-label="Filtros ativos">
           {ativos.map((f) => {
-            const padrao = f.chave === CHAVE_SITUACAO && usandoPadrao;
+            const padrao = emPadrao.has(f.chave);
             return (
               <li
                 key={f.chave}
@@ -133,7 +141,7 @@ export function BarraFiltros({ estado }: { estado: EstadoFiltros }) {
                   title="Editar filtro"
                 >
                   <span className="font-semibold">{f.rotulo}</span>
-                  {padrao && " (padrão do módulo)"}: {resumo(f, valores, listaUnidades)}
+                  {padrao && ` (${rotuloPadrao})`}: {resumo(f, valores, listaUnidades)}
                 </button>
                 <button
                   type="button"
@@ -167,7 +175,7 @@ export function BarraFiltros({ estado }: { estado: EstadoFiltros }) {
               {disponiveis.length === 0 && (
                 <p className="text-sm text-slate-500">Todos os filtros já estão em uso.</p>
               )}
-              {GRUPOS.map((grupo) => {
+              {gruposDe(definicoes).map((grupo) => {
                 const doGrupo = disponiveis.filter((f) => f.grupo === grupo);
                 if (doGrupo.length === 0) return null;
                 return (

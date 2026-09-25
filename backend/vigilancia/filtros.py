@@ -33,7 +33,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
-from vigilancia.models import ConfirmacaoDiagnostico, Pessoa
+from vigilancia.models import AtendimentoTriagem, ConfirmacaoDiagnostico, Pessoa
 from vigilancia.regras import ORDEM_FICHA_QUE_DEFINE
 from vigilancia.tasks import (
     SITUACAO_AMARELO,
@@ -213,3 +213,25 @@ class FiltroPessoa(FilterSet):  # type: ignore[misc]
         # regra dos 21/29 dias não é reescrita aqui.
         pessoas = {a["id_pessoa"] for a in levantar_alertas_pqt() if a["situacao"] in valor}
         return queryset.filter(pk__in=pessoas)
+
+
+class FiltroTriagem(FilterSet):  # type: ignore[misc]
+    """Recortes da fila da recepção."""
+
+    desfecho__in = ListaDeEscolhasFilter(
+        field_name="desfecho", choices=AtendimentoTriagem.Desfecho.choices
+    )
+    origem_encaminhamento__in = ListaDeEscolhasFilter(
+        field_name="origem_encaminhamento",
+        choices=AtendimentoTriagem.OrigemEncaminhamento.choices,
+    )
+
+    class Meta:
+        model = AtendimentoTriagem
+        fields = {
+            "pessoa": ["exact"],
+            "desfecho": ["exact"],
+            "origem_encaminhamento": ["exact"],
+            # A fila do dia e a consulta mais frequente da recepcao.
+            "data_hora_atendimento": ["date", "date__gte", "date__lte"],
+        }
