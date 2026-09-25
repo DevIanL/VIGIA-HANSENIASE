@@ -291,6 +291,12 @@ export const listarContatos = (
     comParametros("/contatos/", { paciente_indice: pacienteIndice }),
   );
 
+/** Vínculos de todos os pacientes, com os filtros de `FiltroContato`. */
+export const listarVinculos = (
+  parametros?: Record<string, string | number | boolean | undefined>,
+): Promise<IPaginado<IVinculoContato>> =>
+  api.buscar<IPaginado<IVinculoContato>>(comParametros("/contatos/", parametros));
+
 export const criarVinculoContato = (
   dados: PayloadVinculoContato,
 ): Promise<IVinculoContato> => api.criar<IVinculoContato>("/contatos/", dados);

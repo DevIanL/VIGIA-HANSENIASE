@@ -14,24 +14,13 @@ import { Link } from "react-router-dom";
 
 import { listarPessoas } from "../api/recursos";
 import { contar, formatarData } from "../formato";
-import { RotuloStatusGeral, StatusGeral, type IPessoa } from "../types";
+import type { IPessoa, StatusGeral } from "../types";
+import { EtiquetaStatus } from "./EtiquetaStatus";
 import { BarraFiltros } from "./filtros/BarraFiltros";
 import { CabecalhoOrdenavel, type Coluna } from "./filtros/CabecalhoOrdenavel";
 import { FILTROS_PESSOA } from "./filtros/definicoes";
 import { Paginacao } from "./filtros/Paginacao";
 import { useFiltrosNaUrl } from "./filtros/useFiltrosNaUrl";
-
-const CORES_STATUS: Record<StatusGeral, string> = {
-  EM_TRATAMENTO: "bg-teal-100 text-teal-800",
-  SUSPEITO: "bg-amber-100 text-amber-900",
-  CONTATO: "bg-cyan-100 text-cyan-900",
-  MONITORAMENTO: "bg-sky-100 text-sky-900",
-  POS_ALTA: "bg-violet-100 text-violet-900",
-  DESCARTADO: "bg-slate-200 text-slate-700",
-  ABANDONO: "bg-red-100 text-red-900",
-  OBITO: "bg-slate-800 text-white",
-  TRANSFERIDO: "bg-slate-200 text-slate-700",
-};
 
 /**
  * Colunas e o `ordering` crescente de cada uma. Idade crescente é nascimento
@@ -58,11 +47,7 @@ function Linha({ pessoa, destino }: { pessoa: IPessoa; destino: string }) {
       </td>
       <td className="whitespace-nowrap px-4 py-3 text-slate-600">{pessoa.idade} anos</td>
       <td className="px-4 py-3">
-        <span
-          className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${CORES_STATUS[pessoa.status_geral]}`}
-        >
-          {RotuloStatusGeral[pessoa.status_geral]}
-        </span>
+        <EtiquetaStatus status={pessoa.status_geral} />
       </td>
       <td className="px-4 py-3 text-slate-600">
         {pessoa.unidade_nome}

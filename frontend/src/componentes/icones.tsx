@@ -65,6 +65,15 @@ export const IconePacientes = () => (
   </Icone>
 );
 
+export const IconeContatos = () => (
+  <Icone>
+    <circle cx="12" cy="5" r="2.5" />
+    <circle cx="5" cy="18" r="2.5" />
+    <circle cx="19" cy="18" r="2.5" />
+    <path d="M12 7.5v4M12 11.5l-5.5 4.5M12 11.5l5.5 4.5" />
+  </Icone>
+);
+
 export const IconeFarmacia = () => (
   <Icone>
     <rect x="2.5" y="8.5" width="19" height="7" rx="3.5" transform="rotate(-45 12 12)" />

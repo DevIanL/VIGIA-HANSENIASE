@@ -20,6 +20,7 @@ from vigilancia.models import (
     AtendimentoTriagem,
     ConfirmacaoDiagnostico,
     Pessoa,
+    PossuiContato,
     UnidadeSaude,
 )
 from vigilancia.tasks import SITUACAO_VERMELHO, levantar_alertas_pqt
@@ -196,3 +197,37 @@ def test_filtro_da_fila_da_recepcao(cliente: Client, unidade: UnidadeSaude) -> N
     }
     assert nomes_triagem("ordering=-pessoa__nome_completo")
     assert cliente.get("/api/triagens/?desfecho__in=NAO_EXISTE").status_code == 400
+
+
+def test_filtro_da_arvore_de_contatos(cliente: Client, unidade: UnidadeSaude) -> None:
+    """"Sem teste" acha o campo em branco — é a lista da busca ativa."""
+    indice = criar_pessoa(unidade, "Índice")
+    resultados = PossuiContato.ResultadoTesteRapido
+    for nome, tipo, resultado in [
+        ("Reagente", PossuiContato.TipoContato.DOMICILIAR, resultados.REAGENTE),
+        ("Sem teste casa", PossuiContato.TipoContato.DOMICILIAR, ""),
+        ("Sem teste social", PossuiContato.TipoContato.SOCIAL, ""),
+    ]:
+        PossuiContato.objects.create(
+            paciente_indice=indice,
+            contato=criar_pessoa(unidade, nome),
+            grau_parentesco=PossuiContato.GrauParentesco.FILHO,
+            tipo_contato=tipo,
+            data_teste_rapido=date(2026, 9, 1) if resultado else None,
+            resultado_teste_rapido=resultado,
+        )
+
+    def nomes_contato(consulta: str) -> set[str]:
+        resposta = cliente.get(f"/api/contatos/?{consulta}")
+        assert resposta.status_code == 200, resposta.json()
+        return {v["contato_nome"] for v in resposta.json()["results"]}
+
+    assert nomes_contato("resultado_teste_rapido__in=SEM_REGISTRO&tipo_contato__in=DOMICILIAR") == {
+        "Sem teste casa"
+    }
+    assert nomes_contato("resultado_teste_rapido__in=REAGENTE,SEM_REGISTRO") == {
+        "Reagente", "Sem teste casa", "Sem teste social",
+    }
+    assert nomes_contato("teste_de=2026-08-01&teste_ate=2026-09-30") == {"Reagente"}
+    assert nomes_contato("contato__status_geral__in=SUSPEITO&ordering=-contato__nome_completo")
+    assert cliente.get("/api/contatos/?resultado_teste_rapido__in=XYZ").status_code == 400

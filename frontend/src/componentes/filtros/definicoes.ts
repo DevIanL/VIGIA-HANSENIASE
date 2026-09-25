@@ -10,14 +10,18 @@
 import {
   RotuloClassificacaoOperacional,
   RotuloCor,
+  RotuloDesfechoConduta,
   RotuloDesfechoTriagem,
+  RotuloGrauParentesco,
   RotuloEsquemaTerapeutico,
   RotuloFormaClinica,
   RotuloModoDeteccao,
   RotuloOrigemEncaminhamento,
+  RotuloResultadoTesteRapido,
   RotuloSexo,
   RotuloSituacaoAlerta,
   RotuloStatusGeral,
+  RotuloTipoContato,
   opcoes,
   type IOpcao,
 } from "../../types";
@@ -193,6 +197,64 @@ export const FILTROS_TRIAGEM: readonly DefinicaoFiltro[] = [
     tipo: "multi",
     parametro: "origem_encaminhamento__in",
     opcoes: opcoes(RotuloOrigemEncaminhamento),
+  },
+];
+
+/**
+ * Valor de "campo em branco" em `FiltroContato` (teste não feito, conduta não
+ * registrada) — espelha `SEM_REGISTRO` em `vigilancia/filtros.py`.
+ */
+const SEM_REGISTRO = "SEM_REGISTRO";
+
+/** Árvore de contatos de todos os pacientes — `FiltroContato`. */
+export const FILTROS_CONTATO: readonly DefinicaoFiltro[] = [
+  {
+    chave: "teste",
+    rotulo: "Teste rápido",
+    grupo: "Vigilância",
+    tipo: "multi",
+    parametro: "resultado_teste_rapido__in",
+    opcoes: [...opcoes(RotuloResultadoTesteRapido), { valor: SEM_REGISTRO, rotulo: "Sem teste" }],
+  },
+  {
+    chave: "conduta",
+    rotulo: "Desfecho da conduta",
+    grupo: "Vigilância",
+    tipo: "multi",
+    parametro: "desfecho_conduta__in",
+    opcoes: [...opcoes(RotuloDesfechoConduta), { valor: SEM_REGISTRO, rotulo: "Sem conduta" }],
+  },
+  {
+    chave: "data_teste",
+    rotulo: "Data do teste",
+    grupo: "Vigilância",
+    tipo: "intervalo-data",
+    de: "teste_de",
+    ate: "teste_ate",
+  },
+  {
+    chave: "situacao",
+    rotulo: "Situação do contato",
+    grupo: "Vigilância",
+    tipo: "multi",
+    parametro: "contato__status_geral__in",
+    opcoes: opcoes(RotuloStatusGeral),
+  },
+  {
+    chave: "tipo",
+    rotulo: "Tipo de contato",
+    grupo: "Vínculo",
+    tipo: "multi",
+    parametro: "tipo_contato__in",
+    opcoes: opcoes(RotuloTipoContato),
+  },
+  {
+    chave: "parentesco",
+    rotulo: "Grau de parentesco",
+    grupo: "Vínculo",
+    tipo: "multi",
+    parametro: "grau_parentesco__in",
+    opcoes: opcoes(RotuloGrauParentesco),
   },
 ];
 

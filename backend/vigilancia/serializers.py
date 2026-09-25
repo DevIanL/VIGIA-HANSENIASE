@@ -307,6 +307,7 @@ class PossuiContatoSerializer(serializers.ModelSerializer[PossuiContato]):
         source="paciente_indice.nome_completo", read_only=True
     )
     contato_nome = serializers.CharField(source="contato.nome_completo", read_only=True)
+    contato_status = serializers.CharField(source="contato.status_geral", read_only=True)
 
     class Meta:
         model = PossuiContato
@@ -316,6 +317,7 @@ class PossuiContatoSerializer(serializers.ModelSerializer[PossuiContato]):
             "paciente_indice_nome",
             "contato",
             "contato_nome",
+            "contato_status",
             "grau_parentesco",
             "tipo_contato",
             "data_teste_rapido",

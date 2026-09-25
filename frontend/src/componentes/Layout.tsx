@@ -14,6 +14,7 @@ import { rotuloDosPerfis } from "../sessao";
 import type { ISessao } from "../types";
 import {
   ICONE_DA_AVALIACAO,
+  IconeContatos,
   IconeDashboard,
   IconeFarmacia,
   IconeInicio,
@@ -28,6 +29,7 @@ const LINKS = [
   { para: "/dashboard", rotulo: "Dashboard", fim: false, icone: IconeDashboard },
   { para: "/recepcao", rotulo: "Recepção", fim: false, icone: IconeRecepcao },
   { para: "/pacientes", rotulo: "Pacientes", fim: false, icone: IconePacientes },
+  { para: "/contatos", rotulo: "Contatos", fim: false, icone: IconeContatos },
   { para: "/farmacia", rotulo: "Farmácia", fim: false, icone: IconeFarmacia },
 ];
 

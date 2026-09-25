@@ -48,7 +48,7 @@ from vigilancia.ans import (
     ficha_em_branco,
 )
 from vigilancia.farmacia import avaliar_dispensacao
-from vigilancia.filtros import FiltroPessoa, FiltroTriagem
+from vigilancia.filtros import FiltroContato, FiltroPessoa, FiltroTriagem
 from vigilancia.indicadores import aniversario, montar_painel
 from vigilancia.models import (
     AcompanhamentoPosAlta,
@@ -288,15 +288,15 @@ class PossuiContatoViewSet(viewsets.ModelViewSet[PossuiContato]):
 
     queryset = PossuiContato.objects.select_related("paciente_indice", "contato")
     serializer_class = PossuiContatoSerializer
-    filterset_fields = (
-        "paciente_indice",
-        "contato",
-        "tipo_contato",
-        "grau_parentesco",
-        "resultado_teste_rapido",
+    filterset_class = FiltroContato
+    search_fields = ("contato__nome_completo", "paciente_indice__nome_completo")
+    ordering_fields = (
+        "contato__nome_completo",
+        "contato__status_geral",
+        "paciente_indice__nome_completo",
+        "data_teste_rapido",
         "desfecho_conduta",
     )
-    search_fields = ("contato__nome_completo", "paciente_indice__nome_completo")
 
     def perform_create(self, serializer: BaseSerializer[PossuiContato]) -> None:
         aplicar_resultado_teste_rapido(serializer.save())

@@ -13,6 +13,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { sessao as apiSessao } from "./api/recursos";
 import { AVALIACOES, type CaminhoAvaliacao } from "./avaliacoes";
 import { Layout } from "./componentes/Layout";
+import { Contatos } from "./paginas/Contatos";
 import { Farmacia } from "./paginas/Farmacia";
 import { Inicio } from "./paginas/Inicio";
 import { Login } from "./paginas/Login";
@@ -142,6 +143,7 @@ export default function App() {
           <Route path="recepcao/:id" element={<TriagemEdicao />} />
           <Route path="farmacia" element={<Farmacia />} />
           <Route path="pacientes" element={<Pacientes />} />
+          <Route path="contatos" element={<Contatos />} />
           <Route path="pacientes/:id" element={<Prontuario />}>
             <Route index element={<AbaAvaliacaoClinica />} />
             <Route path="neurologica" element={<AbaNeurologica />} />

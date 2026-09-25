@@ -33,7 +33,12 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
-from vigilancia.models import AtendimentoTriagem, ConfirmacaoDiagnostico, Pessoa
+from vigilancia.models import (
+    AtendimentoTriagem,
+    ConfirmacaoDiagnostico,
+    Pessoa,
+    PossuiContato,
+)
 from vigilancia.regras import ORDEM_FICHA_QUE_DEFINE
 from vigilancia.tasks import (
     SITUACAO_AMARELO,
@@ -235,3 +240,55 @@ class FiltroTriagem(FilterSet):  # type: ignore[misc]
             # A fila do dia e a consulta mais frequente da recepcao.
             "data_hora_atendimento": ["date", "date__gte", "date__lte"],
         }
+
+
+#: Valor de filtro para "campo ainda em branco" — o teste rápido não feito, a conduta
+#: não registrada. No banco é string vazia, que não passa numa URL como escolha.
+SEM_REGISTRO = "SEM_REGISTRO"
+
+
+def _escolhas_ou_vazio(choices: list[tuple[str, str]], rotulo: str) -> list[tuple[str, str]]:
+    return [*choices, (SEM_REGISTRO, rotulo)]
+
+
+class FiltroContato(FilterSet):  # type: ignore[misc]
+    """Recortes da árvore de contatos de todos os pacientes (busca ativa da Vigilância)."""
+
+    tipo_contato__in = ListaDeEscolhasFilter(
+        field_name="tipo_contato", choices=PossuiContato.TipoContato.choices
+    )
+    grau_parentesco__in = ListaDeEscolhasFilter(
+        field_name="grau_parentesco", choices=PossuiContato.GrauParentesco.choices
+    )
+    resultado_teste_rapido__in = ListaDeEscolhasFilter(
+        choices=_escolhas_ou_vazio(PossuiContato.ResultadoTesteRapido.choices, "Sem teste"),
+        method="filtrar_com_vazio",
+    )
+    desfecho_conduta__in = ListaDeEscolhasFilter(
+        choices=_escolhas_ou_vazio(PossuiContato.DesfechoConduta.choices, "Sem conduta"),
+        method="filtrar_com_vazio",
+    )
+    contato__status_geral__in = ListaDeEscolhasFilter(
+        field_name="contato__status_geral", choices=Pessoa.StatusGeral.choices
+    )
+    teste_de = DateFilter(field_name="data_teste_rapido", lookup_expr="gte")
+    teste_ate = DateFilter(field_name="data_teste_rapido", lookup_expr="lte")
+
+    class Meta:
+        model = PossuiContato
+        fields = (
+            "paciente_indice",
+            "contato",
+            "tipo_contato",
+            "grau_parentesco",
+            "resultado_teste_rapido",
+            "desfecho_conduta",
+        )
+
+    def filtrar_com_vazio(
+        self, queryset: QuerySet[PossuiContato], nome: str, valor: list[str]
+    ) -> QuerySet[PossuiContato]:
+        campo = nome.removesuffix("__in")
+        return queryset.filter(
+            **{f"{campo}__in": ["" if v == SEM_REGISTRO else v for v in valor]}
+        )

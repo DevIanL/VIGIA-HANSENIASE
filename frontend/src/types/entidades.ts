@@ -323,6 +323,8 @@ export interface IVinculoContato {
   readonly paciente_indice_nome: string;
   contato: UUID;
   readonly contato_nome: string;
+  /** Situação atual do contato (`Pessoa.status_geral`), só leitura. */
+  readonly contato_status: StatusGeral;
   grau_parentesco: GrauParentesco;
   tipo_contato: TipoContato;
   data_teste_rapido: DataISO | null;
@@ -651,7 +653,7 @@ export type PayloadValidacaoPlanejamentoFamiliar = Omit<
 
 export type PayloadVinculoContato = Omit<
   IVinculoContato,
-  "id_possui_contato" | "paciente_indice_nome" | "contato_nome"
+  "id_possui_contato" | "paciente_indice_nome" | "contato_nome" | "contato_status"
 >;
 /**
  * Cadastro de contato novo pela árvore (`POST /api/contatos/cadastrar/`): a ficha da
