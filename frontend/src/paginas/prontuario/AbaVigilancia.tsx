@@ -34,6 +34,7 @@ import {
 import { fichaDeContato, semSituacao } from "../../cadastroPessoa";
 import { BuscaPessoa } from "../../componentes/BuscaPessoa";
 import { Bloco, Campo, Marcacao, Selecao } from "../../componentes/campos";
+import { EstadoVazio } from "../../componentes/EstadoVazio";
 import { FichaCadastral } from "../../componentes/FichaCadastral";
 import { contar, formatarData } from "../../formato";
 import {
@@ -98,6 +99,10 @@ function Monitoramentos({ pessoa }: { pessoa: string }) {
   return (
     <div className="space-y-3 rounded-lg bg-slate-50 p-3">
       <h4 className="text-sm font-semibold text-slate-700">Monitoramento preventivo</h4>
+
+      {lista.data?.results.length === 0 && (
+        <p className="text-sm text-slate-500">Nenhuma avaliação de monitoramento registrada.</p>
+      )}
 
       {(lista.data?.results ?? []).map((m) => (
         <p key={m.id_monitoramento} className="text-sm">
@@ -345,9 +350,10 @@ function SecaoContatos({ paciente }: { paciente: IPessoa }) {
       </div>
 
       {lista.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
-          Nenhum coabitante mapeado ainda.
-        </p>
+        <EstadoVazio compacto>
+          Nenhum coabitante mapeado ainda. Clique em <strong>Mapear contato</strong> para
+          começar a árvore.
+        </EstadoVazio>
       ) : (
         <ul className="space-y-2">
           {lista.map((v) => (
@@ -466,9 +472,17 @@ function SecaoContatos({ paciente }: { paciente: IPessoa }) {
 
 function SecaoReacoes({ paciente }: { paciente: string }) {
   const cliente = useQueryClient();
+  const [aberto, setAberto] = useState(false);
   const [tipo, setTipo] = useState<TipoReacao>(TipoReacao.TIPO_1);
   const [medicacao, setMedicacao] = useState<Medicacao | "">("");
   const [inicio, setInicio] = useState(hojeISO());
+
+  function fechar() {
+    setAberto(false);
+    setTipo(TipoReacao.TIPO_1);
+    setMedicacao("");
+    setInicio(hojeISO());
+  }
 
   const reacoes = useQuery({
     queryKey: ["reacoes", paciente],
@@ -486,8 +500,13 @@ function SecaoReacoes({ paciente }: { paciente: string }) {
         conduta: "",
         confirmacao: null,
       }),
-    onSuccess: () => cliente.invalidateQueries(),
+    onSuccess: async () => {
+      fechar();
+      await cliente.invalidateQueries();
+    },
   });
+
+  const reacoesRegistradas = reacoes.data?.results ?? [];
 
   return (
     <section className="space-y-3">
@@ -498,8 +517,12 @@ function SecaoReacoes({ paciente }: { paciente: string }) {
         anos é reação; depois, recidiva, que exige notificação SINAN nova.
       </p>
 
+      {reacoes.isSuccess && reacoesRegistradas.length === 0 && (
+        <EstadoVazio compacto>Nenhuma reação hansênica registrada.</EstadoVazio>
+      )}
+
       <ul className="space-y-2">
-        {(reacoes.data?.results ?? []).map((r) => (
+        {reacoesRegistradas.map((r) => (
           <li
             key={r.id_reacao}
             className={`rounded-lg border p-3 text-sm ${r.usa_medicamento_teratogenico ? "border-red-300 bg-red-50/60" : "border-slate-200 bg-white"}`}
@@ -530,53 +553,66 @@ function SecaoReacoes({ paciente }: { paciente: string }) {
         ))}
       </ul>
 
-      <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-6">
-        <Selecao
-          id="tipo_reacao"
-          rotulo="Tipo de reação"
-          larguraClasse="sm:col-span-2"
-          value={tipo}
-          onChange={(e) => setTipo(e.target.value as TipoReacao)}
-        >
-          {opcoes(RotuloTipoReacao).map((o) => (
-            <option key={o.valor} value={o.valor}>
-              {o.rotulo}
-            </option>
-          ))}
-        </Selecao>
-        <Selecao
-          id="medicacao"
-          rotulo="Medicação"
-          larguraClasse="sm:col-span-2"
-          value={medicacao}
-          onChange={(e) => setMedicacao(e.target.value as Medicacao | "")}
-        >
-          <option value="">Não informada</option>
-          {opcoes(RotuloMedicacao).map((o) => (
-            <option key={o.valor} value={o.valor}>
-              {o.rotulo}
-            </option>
-          ))}
-        </Selecao>
-        <Campo
-          id="data_inicio_reacao"
-          rotulo="Início"
-          type="date"
-          larguraClasse="sm:col-span-2"
-          value={inicio}
-          onChange={(e) => setInicio(e.target.value)}
-        />
-        <div className="sm:col-span-6">
-          <button
-            type="button"
-            onClick={() => gravar.mutate()}
-            disabled={gravar.isPending}
-            className="rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+      {aberto ? (
+        <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-6">
+          <Selecao
+            id="tipo_reacao"
+            rotulo="Tipo de reação"
+            larguraClasse="sm:col-span-2"
+            value={tipo}
+            onChange={(e) => setTipo(e.target.value as TipoReacao)}
           >
-            {gravar.isPending ? "Gravando…" : "Registrar reação"}
-          </button>
+            {opcoes(RotuloTipoReacao).map((o) => (
+              <option key={o.valor} value={o.valor}>
+                {o.rotulo}
+              </option>
+            ))}
+          </Selecao>
+          <Selecao
+            id="medicacao"
+            rotulo="Medicação"
+            larguraClasse="sm:col-span-2"
+            value={medicacao}
+            onChange={(e) => setMedicacao(e.target.value as Medicacao | "")}
+          >
+            <option value="">Não informada</option>
+            {opcoes(RotuloMedicacao).map((o) => (
+              <option key={o.valor} value={o.valor}>
+                {o.rotulo}
+              </option>
+            ))}
+          </Selecao>
+          <Campo
+            id="data_inicio_reacao"
+            rotulo="Início"
+            type="date"
+            larguraClasse="sm:col-span-2"
+            value={inicio}
+            onChange={(e) => setInicio(e.target.value)}
+          />
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-6">
+            <button
+              type="button"
+              onClick={() => gravar.mutate()}
+              disabled={gravar.isPending}
+              className="rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+            >
+              {gravar.isPending ? "Gravando…" : "Gravar reação"}
+            </button>
+            <button type="button" onClick={fechar} className="text-sm text-slate-600 underline">
+              Cancelar
+            </button>
+          </div>
         </div>
-      </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setAberto(true)}
+          className="rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800"
+        >
+          Registrar reação
+        </button>
+      )}
     </section>
   );
 }
@@ -585,9 +621,16 @@ function SecaoReacoes({ paciente }: { paciente: string }) {
 
 function SecaoPosAlta({ paciente }: { paciente: string }) {
   const cliente = useQueryClient();
+  const [aberto, setAberto] = useState(false);
   const [ano, setAno] = useState(1);
   const [baciloscopia, setBaciloscopia] = useState<ResultadoBaciloscopia | "">("");
   const [conduta, setConduta] = useState("");
+
+  function fechar() {
+    setAberto(false);
+    setBaciloscopia("");
+    setConduta("");
+  }
 
   const fichas = useQuery({
     queryKey: ["confirmacoes", paciente],
@@ -614,7 +657,7 @@ function SecaoPosAlta({ paciente }: { paciente: string }) {
         conduta,
       }),
     onSuccess: async () => {
-      setConduta("");
+      fechar();
       await cliente.invalidateQueries();
     },
   });
@@ -674,52 +717,69 @@ function SecaoPosAlta({ paciente }: { paciente: string }) {
         })}
       </div>
 
-      <Bloco titulo="Registrar acompanhamento anual">
-        <Selecao
-          id="ano_acompanhamento"
-          rotulo="Ano"
-          larguraClasse="sm:col-span-2"
-          value={ano}
-          onChange={(e) => setAno(Number(e.target.value))}
-        >
-          {[1, 2, 3, 4, 5].map((n) => (
-            <option key={n} value={n}>
-              Ano {n}
-            </option>
-          ))}
-        </Selecao>
-        <Selecao
-          id="baciloscopia"
-          rotulo="Baciloscopia"
-          larguraClasse="sm:col-span-2"
-          dica="Positiva marca suspeita de falência automaticamente."
-          value={baciloscopia}
-          onChange={(e) => setBaciloscopia(e.target.value as ResultadoBaciloscopia | "")}
-        >
-          <option value="">Não informada</option>
-          {opcoes(RotuloResultadoBaciloscopia).map((o) => (
-            <option key={o.valor} value={o.valor}>
-              {o.rotulo}
-            </option>
-          ))}
-        </Selecao>
-        <Campo
-          id="conduta_pos_alta"
-          rotulo="Conduta"
-          larguraClasse="sm:col-span-2"
-          value={conduta}
-          onChange={(e) => setConduta(e.target.value)}
-        />
-      </Bloco>
+      {aberto ? (
+        <div className="space-y-3">
+          <Bloco titulo="Registrar acompanhamento anual">
+            <Selecao
+              id="ano_acompanhamento"
+              rotulo="Ano"
+              larguraClasse="sm:col-span-2"
+              value={ano}
+              onChange={(e) => setAno(Number(e.target.value))}
+            >
+              {[1, 2, 3, 4, 5].map((n) => (
+                <option key={n} value={n}>
+                  Ano {n}
+                </option>
+              ))}
+            </Selecao>
+            <Selecao
+              id="baciloscopia"
+              rotulo="Baciloscopia"
+              larguraClasse="sm:col-span-2"
+              dica="Positiva marca suspeita de falência automaticamente."
+              value={baciloscopia}
+              onChange={(e) => setBaciloscopia(e.target.value as ResultadoBaciloscopia | "")}
+            >
+              <option value="">Não informada</option>
+              {opcoes(RotuloResultadoBaciloscopia).map((o) => (
+                <option key={o.valor} value={o.valor}>
+                  {o.rotulo}
+                </option>
+              ))}
+            </Selecao>
+            <Campo
+              id="conduta_pos_alta"
+              rotulo="Conduta"
+              larguraClasse="sm:col-span-2"
+              value={conduta}
+              onChange={(e) => setConduta(e.target.value)}
+            />
+          </Bloco>
 
-      <button
-        type="button"
-        onClick={() => gravar.mutate()}
-        disabled={gravar.isPending}
-        className="rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
-      >
-        {gravar.isPending ? "Gravando…" : "Registrar ano"}
-      </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => gravar.mutate()}
+              disabled={gravar.isPending}
+              className="rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+            >
+              {gravar.isPending ? "Gravando…" : "Gravar ano"}
+            </button>
+            <button type="button" onClick={fechar} className="text-sm text-slate-600 underline">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setAberto(true)}
+          className="rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800"
+        >
+          Registrar ano
+        </button>
+      )}
     </section>
   );
 }

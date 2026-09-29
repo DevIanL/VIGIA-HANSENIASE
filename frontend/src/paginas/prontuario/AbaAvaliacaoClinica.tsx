@@ -25,6 +25,7 @@ import {
 } from "../../api/recursos";
 import { BodyMap } from "../../componentes/BodyMap";
 import { AreaTexto, Bloco, Campo, Marcacao, Selecao } from "../../componentes/campos";
+import { EstadoVazio } from "../../componentes/EstadoVazio";
 import { formatarData } from "../../formato";
 import {
   CorLesao,
@@ -510,11 +511,11 @@ export function AbaAvaliacaoClinica() {
       </div>
 
       {atual === undefined ? (
-        <p className="rounded-xl border border-dashed border-slate-300 px-4 py-12 text-center text-slate-500">
+        <EstadoVazio>
           Nenhuma avaliação clínica registrada para {paciente.nome_completo}.
           <br />
-          Crie a primeira para abrir o body map.
-        </p>
+          Clique em <strong>Nova avaliação</strong> para abrir o body map.
+        </EstadoVazio>
       ) : (
         <PainelAvaliacao key={atual.id_avaliacao_clinica} avaliacao={atual} />
       )}

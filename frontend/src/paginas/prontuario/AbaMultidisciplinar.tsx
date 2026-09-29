@@ -21,6 +21,7 @@ import {
   obterEstruturaMultidisciplinar,
 } from "../../api/recursos";
 import { AreaTexto, Bloco } from "../../componentes/campos";
+import { EstadoVazio } from "../../componentes/EstadoVazio";
 import { FichaDinamica } from "../../componentes/FichaDinamica";
 import { formatarData } from "../../formato";
 import {
@@ -46,12 +47,15 @@ function Formulario({
   atendimento,
   pessoa,
   aoGravar,
+  aoCancelar,
 }: {
   estrutura: IEstruturaMultidisciplinar;
   especialidade: Especialidade;
   atendimento: IAtendimentoMultidisciplinar | null;
   pessoa: string;
   aoGravar: (id: string) => void;
+  /** Desiste do atendimento novo sem gravar. */
+  aoCancelar: () => void;
 }) {
   const cliente = useQueryClient();
   const [dados, setDados] = useState<MapaClinico>(
@@ -134,6 +138,15 @@ function Formulario({
               ? "Registrar atendimento"
               : "Salvar atendimento"}
         </button>
+        {atendimento === null && (
+          <button
+            type="button"
+            onClick={aoCancelar}
+            className="text-sm text-slate-600 underline"
+          >
+            Cancelar
+          </button>
+        )}
         {atendimento?.profissional_nome && (
           <span className="text-sm text-slate-500">
             Preenchido por <strong>{atendimento.profissional_nome}</strong>
@@ -249,17 +262,27 @@ export function AbaMultidisciplinar() {
         </button>
       </div>
 
-      <Formulario
-        key={`${especialidade}:${atual?.id_atendimento ?? "novo"}`}
-        estrutura={estrutura.data}
-        especialidade={especialidade}
-        atendimento={atual}
-        pessoa={paciente.id_pessoa}
-        aoGravar={(id) => {
-          setNovo(false);
-          setEscolhido(id);
-        }}
-      />
+      {atual === null && !novo ? (
+        <EstadoVazio>
+          Nenhum atendimento de {RotuloEspecialidade[especialidade]} registrado para{" "}
+          {paciente.nome_completo}.
+          <br />
+          Clique em <strong>Novo atendimento</strong> para preencher a ficha.
+        </EstadoVazio>
+      ) : (
+        <Formulario
+          key={`${especialidade}:${atual?.id_atendimento ?? "novo"}`}
+          estrutura={estrutura.data}
+          especialidade={especialidade}
+          atendimento={atual}
+          pessoa={paciente.id_pessoa}
+          aoGravar={(id) => {
+            setNovo(false);
+            setEscolhido(id);
+          }}
+          aoCancelar={() => setNovo(false)}
+        />
+      )}
     </div>
   );
 }

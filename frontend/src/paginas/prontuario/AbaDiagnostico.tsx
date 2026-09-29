@@ -17,6 +17,7 @@ import { useState } from "react";
 import { ErroApi } from "../../api/cliente";
 import { atualizarConfirmacao, criarConfirmacao, listarConfirmacoes } from "../../api/recursos";
 import { Bloco, Campo, Selecao } from "../../componentes/campos";
+import { EstadoVazio } from "../../componentes/EstadoVazio";
 import { digitosDigitados, formatarData } from "../../formato";
 import {
   ClassificacaoEpidemiologica,
@@ -79,10 +80,13 @@ function Formulario({
   inicial,
   identificador,
   aoGravar,
+  aoCancelar,
 }: {
   inicial: PayloadConfirmacaoDiagnostico;
   identificador: string | null;
   aoGravar: (id: string) => void;
+  /** Desiste da ficha nova sem gravar. */
+  aoCancelar: () => void;
 }) {
   const cliente = useQueryClient();
   const [ficha, setFicha] = useState(inicial);
@@ -306,17 +310,28 @@ function Formulario({
         </p>
       )}
 
-      <button
-        type="submit"
-        disabled={salvar.isPending}
-        className="rounded-md bg-teal-700 px-4 py-2 font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
-      >
-        {salvar.isPending
-          ? "Gravando…"
-          : identificador === null
-            ? "Notificar caso"
-            : "Salvar ficha"}
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={salvar.isPending}
+          className="rounded-md bg-teal-700 px-4 py-2 font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
+        >
+          {salvar.isPending
+            ? "Gravando…"
+            : identificador === null
+              ? "Notificar caso"
+              : "Salvar ficha"}
+        </button>
+        {identificador === null && (
+          <button
+            type="button"
+            onClick={aoCancelar}
+            className="text-sm text-slate-600 underline"
+          >
+            Cancelar
+          </button>
+        )}
+      </div>
     </form>
   );
 }
@@ -388,15 +403,24 @@ export function AbaDiagnostico() {
         </p>
       )}
 
-      <Formulario
-        key={atual?.id_confirmacao ?? "nova"}
-        identificador={atual?.id_confirmacao ?? null}
-        inicial={atual === null ? fichaEmBranco(paciente.id_pessoa) : paraFormulario(atual)}
-        aoGravar={(id) => {
-          setNova(false);
-          setEscolhida(id);
-        }}
-      />
+      {atual === null && !nova ? (
+        <EstadoVazio>
+          Nenhuma notificação SINAN registrada para {paciente.nome_completo}.
+          <br />
+          Clique em <strong>Nova notificação</strong> quando o diagnóstico for confirmado.
+        </EstadoVazio>
+      ) : (
+        <Formulario
+          key={atual?.id_confirmacao ?? "nova"}
+          identificador={atual?.id_confirmacao ?? null}
+          inicial={atual === null ? fichaEmBranco(paciente.id_pessoa) : paraFormulario(atual)}
+          aoGravar={(id) => {
+            setNova(false);
+            setEscolhida(id);
+          }}
+          aoCancelar={() => setNova(false)}
+        />
+      )}
     </div>
   );
 }

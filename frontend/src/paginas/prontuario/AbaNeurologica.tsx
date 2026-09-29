@@ -22,6 +22,7 @@ import {
   obterEstruturaANS,
 } from "../../api/recursos";
 import { Bloco, Marcacao, Selecao } from "../../componentes/campos";
+import { EstadoVazio } from "../../componentes/EstadoVazio";
 import { PainelGIF } from "../../componentes/PainelGIF";
 import { formatarData } from "../../formato";
 import {
@@ -320,11 +321,14 @@ function FormularioANS({
   avaliacao,
   pessoa,
   aoGravar,
+  aoCancelar,
 }: {
   estrutura: IEstruturaANS;
   avaliacao: IAvaliacaoNeurologica | null;
   pessoa: string;
   aoGravar: (id: string) => void;
+  /** Desiste da ficha nova sem gravar. */
+  aoCancelar: () => void;
 }) {
   const cliente = useQueryClient();
   const branco = estrutura.ficha_em_branco;
@@ -537,6 +541,15 @@ function FormularioANS({
         >
           {salvar.isPending ? "Gravando…" : "Salvar e calcular GIF"}
         </button>
+        {avaliacao === null && (
+          <button
+            type="button"
+            onClick={aoCancelar}
+            className="text-sm text-slate-600 underline"
+          >
+            Cancelar
+          </button>
+        )}
         <span className="text-sm text-slate-500">
           O grau é recalculado no servidor a cada gravação.
         </span>
@@ -611,16 +624,25 @@ export function AbaNeurologica() {
         </button>
       </div>
 
-      <FormularioANS
-        key={atual?.id_avaliacao_neurologica ?? "nova"}
-        estrutura={estrutura.data}
-        avaliacao={atual}
-        pessoa={paciente.id_pessoa}
-        aoGravar={(id) => {
-          setCriandoNova(false);
-          setEscolhida(id);
-        }}
-      />
+      {atual === null && !criandoNova ? (
+        <EstadoVazio>
+          Nenhuma avaliação neurológica registrada para {paciente.nome_completo}.
+          <br />
+          Clique em <strong>Nova avaliação</strong> para preencher a ANS.
+        </EstadoVazio>
+      ) : (
+        <FormularioANS
+          key={atual?.id_avaliacao_neurologica ?? "nova"}
+          estrutura={estrutura.data}
+          avaliacao={atual}
+          pessoa={paciente.id_pessoa}
+          aoGravar={(id) => {
+            setCriandoNova(false);
+            setEscolhida(id);
+          }}
+          aoCancelar={() => setCriandoNova(false)}
+        />
+      )}
     </div>
   );
 }
