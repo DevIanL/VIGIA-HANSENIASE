@@ -27,6 +27,7 @@ from vigilancia.normalizacao import (
     normalizar_nome,
     normalizar_texto_livre,
 )
+from vigilancia.validadores import validar_cpf
 
 
 class ModeloNormalizado(models.Model):
@@ -161,6 +162,16 @@ class Pessoa(ModeloNormalizado):
         blank=True,
         validators=(RegexValidator(r"^\d{15}$", "O cartão SUS deve ter exatamente 15 dígitos."),),
     )
+    # Mesmo raciocínio do cartão SUS: único, e nulo — não "" — quando a pessoa chega
+    # sem o documento, para vários cadastros sem CPF conviverem sob a UNIQUE.
+    cpf = models.CharField(
+        "CPF",
+        max_length=11,
+        unique=True,
+        null=True,
+        blank=True,
+        validators=(validar_cpf,),
+    )
     rg = models.CharField("RG", max_length=20, blank=True)
     # Só dígitos (DDD + número); a máscara é aplicada na tela.
     telefone = models.CharField(
@@ -251,6 +262,7 @@ class Pessoa(ModeloNormalizado):
         "municipio": normalizar_nome,
         "ponto_referencia": normalizar_texto_livre,
         "cartao_sus": normalizar_digitos_ou_nulo,
+        "cpf": normalizar_digitos_ou_nulo,
         "telefone": normalizar_digitos,
         "rg": normalizar_documento,
     }

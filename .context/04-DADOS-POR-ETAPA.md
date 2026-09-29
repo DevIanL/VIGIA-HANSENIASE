@@ -15,7 +15,7 @@ depois de cadastros feitos à mão pela tela.
 
 Cadastro com os dados sociodemográficos do SINAN: nome, data de nascimento, sexo, cor/raça,
 escolaridade e estado civil; endereço, bairro, município, **UBS de referência** e **ACS**.
-Cartão SUS e RG são esperados no paciente; o contato domiciliar pode ficar sem eles.
+CPF, Cartão SUS e RG são esperados no paciente; o contato domiciliar pode ficar sem eles.
 
 ## 2. Matriz situação → registros
 

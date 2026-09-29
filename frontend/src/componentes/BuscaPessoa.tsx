@@ -11,7 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { listarPessoas } from "../api/recursos";
-import { formatarCartaoSus, formatarData, termoDeBusca } from "../formato";
+import { formatarCartaoSus, formatarCpf, formatarData, termoDeBusca } from "../formato";
 import { RotuloStatusGeral, type IPessoa } from "../types";
 
 export function BuscaPessoa({ aoSelecionar }: { aoSelecionar: (p: IPessoa) => void }) {
@@ -67,6 +67,7 @@ export function BuscaPessoa({ aoSelecionar }: { aoSelecionar: (p: IPessoa) => vo
                   <span className="block text-xs text-slate-500">
                     {formatarData(pessoa.data_nascimento)} · {pessoa.idade} anos ·{" "}
                     {pessoa.cartao_sus ? formatarCartaoSus(pessoa.cartao_sus) : "sem cartão SUS"}
+                    {pessoa.cpf ? ` · CPF ${formatarCpf(pessoa.cpf)}` : ""}
                     {pessoa.nome_mae ? ` · mãe: ${pessoa.nome_mae}` : ""}
                   </span>
                 </span>

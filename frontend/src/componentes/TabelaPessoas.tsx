@@ -13,7 +13,13 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
 import { listarPessoas } from "../api/recursos";
-import { contar, formatarCartaoSus, formatarData, formatarTelefone } from "../formato";
+import {
+  contar,
+  formatarCartaoSus,
+  formatarCpf,
+  formatarData,
+  formatarTelefone,
+} from "../formato";
 import type { IPessoa, StatusGeral } from "../types";
 import { EtiquetaStatus } from "./EtiquetaStatus";
 import { BarraFiltros } from "./filtros/BarraFiltros";
@@ -43,6 +49,7 @@ function Linha({ pessoa, destino }: { pessoa: IPessoa; destino: string }) {
         </Link>
         <div className="text-xs text-slate-500">
           {formatarData(pessoa.data_nascimento)} · {pessoa.cartao_sus ? formatarCartaoSus(pessoa.cartao_sus) : "sem cartão SUS"}
+          {pessoa.cpf ? ` · CPF ${formatarCpf(pessoa.cpf)}` : ""}
         </div>
       </td>
       <td className="whitespace-nowrap px-4 py-3 text-slate-600">{pessoa.idade} anos</td>

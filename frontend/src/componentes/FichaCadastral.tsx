@@ -9,7 +9,12 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { listarUnidades } from "../api/recursos";
-import { digitosDigitados, formatarCartaoSus, formatarTelefone } from "../formato";
+import {
+  digitosDigitados,
+  formatarCartaoSus,
+  formatarCpf,
+  formatarTelefone,
+} from "../formato";
 import { Bloco, Campo, Marcacao, Selecao } from "./campos";
 import {
   Cor,
@@ -78,6 +83,17 @@ export function FichaCadastral({
           ))}
         </Selecao>
         <Campo
+          id="cpf"
+          rotulo="CPF"
+          inputMode="numeric"
+          autoComplete="off"
+          larguraClasse="sm:col-span-2"
+          dica="11 dígitos. Pode ficar em branco."
+          value={formatarCpf(ficha.cpf)}
+          erro={erros.cpf}
+          onChange={(e) => alterar("cpf", digitosDigitados(e.target.value, 11) || null)}
+        />
+        <Campo
           id="cartao_sus"
           rotulo="Cartão SUS"
           inputMode="numeric"
@@ -101,7 +117,7 @@ export function FichaCadastral({
         <Campo
           id="telefone"
           rotulo="Telefone"
-          larguraClasse="sm:col-span-3"
+          larguraClasse="sm:col-span-4"
           type="tel"
           inputMode="numeric"
           placeholder="(85) 99999-8888"

@@ -162,6 +162,8 @@ export interface IPessoa {
   /** Calculada no backend — o bloqueio da farmácia depende dela (< 55 anos). */
   readonly idade: number;
   cartao_sus: string | null;
+  /** Só dígitos; o backend confere o dígito verificador. */
+  cpf: string | null;
   rg: string;
   telefone: string;
   sexo: Sexo;

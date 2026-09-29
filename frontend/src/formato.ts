@@ -25,8 +25,8 @@ export function formatarPeso(valor: Decimal | null): string {
 }
 
 /*
- * Telefone e cartão SUS chegam do backend só com dígitos (`normalizacao.py`): a
- * máscara é só de exibição. As duas funções aceitam número incompleto porque
+ * Telefone, cartão SUS e CPF chegam do backend só com dígitos (`normalizacao.py`): a
+ * máscara é só de exibição. As funções aceitam número incompleto porque
  * também formatam o campo enquanto a pessoa digita.
  */
 
@@ -50,13 +50,20 @@ export function formatarCartaoSus(valor: string | null): string {
   return [d.slice(0, 3), d.slice(3, 7), d.slice(7, 11), d.slice(11)].filter(Boolean).join(" ");
 }
 
+/** `"52998224725"` → `"529.982.247-25"`. */
+export function formatarCpf(valor: string | null): string {
+  const d = soDigitos(valor ?? "").slice(0, 11);
+  const corpo = [d.slice(0, 3), d.slice(3, 6), d.slice(6, 9)].filter(Boolean).join(".");
+  return d.length > 9 ? `${corpo}-${d.slice(9)}` : corpo;
+}
+
 /** Leva ao estado só-dígitos o que foi digitado num campo mascarado. */
 export function digitosDigitados(valor: string, maximo: number): string {
   return soDigitos(valor).slice(0, maximo);
 }
 
 /**
- * Termo de busca: um cartão SUS digitado com espaço ou ponto vira só dígitos, que é
+ * Termo de busca: um cartão SUS ou CPF digitado com espaço, ponto ou hífen vira só dígitos, que é
  * como está gravado. Nome passa intacto.
  */
 export function termoDeBusca(termo: string): string {

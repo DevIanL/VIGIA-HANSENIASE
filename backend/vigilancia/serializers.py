@@ -80,6 +80,7 @@ class PessoaSerializer(SerializerNormalizado[Pessoa]):
             "data_nascimento",
             "idade",
             "cartao_sus",
+            "cpf",
             "rg",
             "telefone",
             "sexo",

@@ -121,6 +121,55 @@ def test_cartao_com_mascara_nao_fura_a_unicidade(
     assert "cartao_sus" in resposta.json()
 
 
+def test_cpf_com_mascara_grava_so_digitos(cliente: Client, unidade: UnidadeSaude) -> None:
+    resposta = cliente.post(
+        "/api/pessoas/",
+        _cadastro(unidade, cpf="529.982.247-25"),
+        content_type="application/json",
+    )
+
+    assert resposta.status_code == 201, resposta.json()
+    assert resposta.json()["cpf"] == "52998224725"
+
+
+@pytest.mark.parametrize("cpf", ["529.982.247-26", "111.111.111-11", "529.982.247"])
+def test_cpf_invalido_e_recusado(cliente: Client, unidade: UnidadeSaude, cpf: str) -> None:
+    resposta = cliente.post(
+        "/api/pessoas/", _cadastro(unidade, cpf=cpf), content_type="application/json"
+    )
+
+    assert resposta.status_code == 400
+    assert "cpf" in resposta.json()
+
+
+def test_cpf_em_branco_vira_nulo_e_nao_colide(cliente: Client, unidade: UnidadeSaude) -> None:
+    for _ in range(2):
+        resposta = cliente.post(
+            "/api/pessoas/", _cadastro(unidade, cpf=""), content_type="application/json"
+        )
+        assert resposta.status_code == 201, resposta.json()
+        assert resposta.json()["cpf"] is None
+
+
+def test_cpf_repetido_e_recusado(cliente: Client, unidade: UnidadeSaude) -> None:
+    Pessoa.objects.create(
+        nome_completo="Ana",
+        data_nascimento="1990-01-01",
+        sexo="F",
+        unidade=unidade,
+        cpf="52998224725",
+    )
+
+    resposta = cliente.post(
+        "/api/pessoas/",
+        _cadastro(unidade, cpf="529.982.247-25"),
+        content_type="application/json",
+    )
+
+    assert resposta.status_code == 400
+    assert "cpf" in resposta.json()
+
+
 def _migracao_do_legado() -> ModuleType:
     return importlib.import_module("vigilancia.migrations.0011_normalizar_texto_legado")
 

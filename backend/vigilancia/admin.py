@@ -38,7 +38,7 @@ class UnidadeSaudeAdmin(admin.ModelAdmin[UnidadeSaude]):
 class PessoaAdmin(admin.ModelAdmin[Pessoa]):
     list_display = ("nome_completo", "data_nascimento", "sexo", "status_geral", "unidade")
     list_filter = ("status_geral", "sexo", "gestante", "unidade")
-    search_fields = ("nome_completo", "cartao_sus", "nome_mae")
+    search_fields = ("nome_completo", "cartao_sus", "cpf", "nome_mae")
 
 
 @admin.register(AtendimentoTriagem)

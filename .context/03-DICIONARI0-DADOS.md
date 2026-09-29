@@ -33,6 +33,7 @@ Entidade central do sistema (Master Patient Index). Armazena o cadastro básico 
 - **nome_completo** [VARCHAR(255)]: Nome completo do paciente/contato[cite: 8].
 - **data_nascimento** [DATE]: Data de nascimento[cite: 8].
 - **cartao_sus** [VARCHAR(15)]: Número do Cartão Nacional de Saúde (15 dígitos)[cite: 8].
+- **cpf** [VARCHAR(11)]: CPF só com dígitos, único e opcional; o dígito verificador é conferido na gravação.
 - **telefone** [VARCHAR(20)]: Telefone de contato[cite: 8].
 - **sexo** [CHAR(1)]: Sexo biológico ('M' ou 'F')[cite: 8].
 - **rg** [VARCHAR(20)]: Registro Geral[cite: 8].

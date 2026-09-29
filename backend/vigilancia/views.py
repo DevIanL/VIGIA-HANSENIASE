@@ -125,7 +125,7 @@ class PessoaViewSet(viewsets.ModelViewSet[Pessoa]):
     queryset = Pessoa.objects.select_related("unidade")
     serializer_class = PessoaSerializer
     filterset_class = FiltroPessoa
-    search_fields = ("nome_completo__unaccent", "cartao_sus", "nome_mae__unaccent")
+    search_fields = ("nome_completo__unaccent", "cartao_sus", "cpf", "nome_mae__unaccent")
     ordering_fields = (
         "nome_completo",
         "data_nascimento",

@@ -53,6 +53,7 @@ from vigilancia.regras import (
     situacao_do_tratamento,
 )
 from vigilancia.tasks import DOSES_PREVISTAS, INTERVALO_DOSE_DIAS
+from vigilancia.validadores import digitos_verificadores_cpf
 
 M = TypeVar("M", bound=models.Model)
 
@@ -246,6 +247,12 @@ def mapas_ans(grau: int) -> dict[str, Any]:
     return ficha
 
 
+def cpf_ficticio(n: int) -> str:
+    """CPF com dígito verificador válido, distinto para cada `n` da sequência."""
+    base = f"{100_000_000 + n * 7_331:09d}"
+    return base + digitos_verificadores_cpf(base)
+
+
 def zerar() -> dict[str, int]:
     """Apaga todos os dados clínicos. Usuários, sessões e migrações ficam intactos."""
     apagados: dict[str, int] = {}
@@ -327,6 +334,7 @@ class Simulacao:
                 data_nascimento=self._nascimento(idade, n),
                 sexo=sexo,
                 cartao_sus=f"{700_000_000_000_000 + n * 7_919:015d}",
+                cpf=cpf_ficticio(n),
                 rg=f"{2_000_000 + n * 313}",
                 telefone=f"859{88_000_000 + n * 1_231:08d}",
                 nome_mae=f"{NOMES_DE_MAE[n % len(NOMES_DE_MAE)]} {nome.split()[-1]}",
@@ -370,6 +378,7 @@ class Simulacao:
                 data_nascimento=self._nascimento(idade, n),
                 sexo=sexo,
                 cartao_sus=f"{700_000_000_000_000 + n * 7_919:015d}" if adulto else None,
+                cpf=cpf_ficticio(n) if adulto else None,
                 telefone=indice.telefone,
                 estado_civil=(
                     indice.estado_civil
