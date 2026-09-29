@@ -50,6 +50,11 @@ cd backend
 ./.venv/Scripts/python.exe manage.py migrate
 ./.venv/Scripts/python.exe manage.py createsuperuser
 
+# Simulação — zera os dados clínicos e recria a coorte coerente (usuários são mantidos)
+./.venv/Scripts/python.exe manage.py popular_simulacao --zerar
+./.venv/Scripts/python.exe manage.py popular_simulacao --verificar   # só confere o banco
+docker compose exec backend python manage.py popular_simulacao --zerar
+
 # Qualidade — rodar a CADA tarefa de backend
 ./.venv/Scripts/python.exe -m ruff check .
 ./.venv/Scripts/python.exe -m mypy .
@@ -78,7 +83,8 @@ está ocupada por outro container nesta máquina.
 
 ```
 VIGIA-HANSENIASE/
-├── .context/          Especificação: stack, minimundo clínico, dicionário de dados
+├── .context/          Especificação: stack, minimundo clínico, dicionário de dados,
+│                      dados obrigatórios por etapa (04-DADOS-POR-ETAPA.md)
 ├── DECISOES.md        ADRs 01–06
 ├── TASK.md            Roteiro de execução (14 tarefas em 4 fases)
 ├── backend/
@@ -274,6 +280,6 @@ Anotadas para não serem inventadas. Perguntar quando a tarefa correspondente ch
 | Pendência | Onde importa |
 |---|---|
 | Limiar de normalidade dos monofilamentos — adotei **verde** para a mão e **azul** para o pé (`LIMIAR_NORMAL_MAO` / `LIMIAR_NORMAL_PE` em `ans.py`). É o único ponto que a tabela de critérios do MS não fixa numericamente | cálculo do GIF |
-| Esquema terapêutico: PQT-U (esquema único atual) ou PQT clássico PB/MB, e a lista de tipos de cartela | Tarefas 1.4 e 4.6 |
+| Esquema terapêutico: PQT-U (esquema único atual) ou PQT clássico PB/MB, e a lista de tipos de cartela. `tasks.DOSES_PREVISTAS` conta PQT-U como 6 doses mesmo no MB, que dura 12 — por isso a simulação só usa PQT-U em PB | Tarefas 1.4 e 4.6, motor de alertas |
 | Validade da validação de planejamento familiar — adotei **mês-calendário** (`mes_referencia` normalizado para o dia 1). As datas do exame e da aplicação ficam gravadas, então migrar para 30 dias corridos é só trocar a consulta | Tarefa 4.6 |
 | Contato só pode ser diagnosticado após 12 meses de monitoramento? Levantado pelo usuário; **hoje não há bloqueio** — sintoma leva a `SUSPEITO` a qualquer momento. Confirmar com a equipe antes de travar a ficha SINAN | árvore de contatos |
