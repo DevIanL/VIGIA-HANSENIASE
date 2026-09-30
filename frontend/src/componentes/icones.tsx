@@ -134,6 +134,12 @@ export const IconeMenu = () => (
   </Icone>
 );
 
+export const IconeVoltar = () => (
+  <Icone>
+    <path d="M19 12H5M11 18l-6-6 6-6" />
+  </Icone>
+);
+
 export const ICONE_DA_AVALIACAO: Record<CaminhoAvaliacao, () => React.ReactNode> = {
   "avaliacao-clinica": IconeClinica,
   neurologica: IconeNeurologica,

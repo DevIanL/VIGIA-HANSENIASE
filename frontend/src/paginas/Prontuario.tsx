@@ -123,6 +123,8 @@ export function Prontuario({
               key={aba.rotulo}
               to={aba.para}
               end={aba.fim}
+              // Trocar de aba não empilha histórico: um "Voltar" sai do prontuário.
+              replace
               className={({ isActive }) =>
                 `-mb-px border-b-2 px-4 py-2 text-sm font-medium transition ${
                   isActive

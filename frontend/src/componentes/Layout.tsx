@@ -12,6 +12,7 @@ import { sessao as apiSessao } from "../api/recursos";
 import { AVALIACOES } from "../avaliacoes";
 import { rotuloDosPerfis } from "../sessao";
 import type { ISessao } from "../types";
+import { BotaoVoltar } from "./BotaoVoltar";
 import {
   ICONE_DA_AVALIACAO,
   IconeContatos,
@@ -171,6 +172,7 @@ export function Layout({
         </div>
 
         <main className="mx-auto max-w-7xl px-6 py-8">
+          <BotaoVoltar />
           <Outlet />
         </main>
       </div>
