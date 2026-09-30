@@ -70,7 +70,13 @@ class LesaoAdmin(admin.ModelAdmin[Lesao]):
 
 @admin.register(AvaliacaoNeurologica)
 class AvaliacaoNeurologicaAdmin(admin.ModelAdmin[AvaliacaoNeurologica]):
-    list_display = ("pessoa", "momento_avaliacao", "grau_incapacidade_maior")
+    list_display = (
+        "pessoa",
+        "momento_avaliacao",
+        "grau_incapacidade_maior",
+        "soma_graus_incapacidade",
+        "profissional_responsavel",
+    )
     list_filter = ("momento_avaliacao", "grau_incapacidade_maior")
     search_fields = ("pessoa__nome_completo",)
 

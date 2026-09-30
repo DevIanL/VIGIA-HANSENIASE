@@ -15,7 +15,6 @@
 
 import type { DataHoraISO, DataISO, Decimal, IdUsuario, UUID } from "./api";
 import type {
-  AcuidadeVisual,
   ClassificacaoEpidemiologica,
   ClassificacaoOperacional,
   ClassificacaoReacao,
@@ -62,73 +61,110 @@ export type MapaClinico = Record<string, unknown>;
 
 /* ------------------------------------------ Mapas da ANS (espelham ans.py) */
 
-/** Achados de um olho. Os quatro booleanos caracterizam grau 2 isoladamente. */
+/** Lado de um par; os mapas do nariz, olhos e pés usam o masculino. */
+export interface IBilateral<T> {
+  direito: T;
+  esquerdo: T;
+}
+/** A mão é feminina: `direita` / `esquerda`. */
+export interface IBilateralMao<T> {
+  direita: T;
+  esquerda: T;
+}
+
+/** Um olho. Booleanos são os S/N do formulário. */
 export interface IAchadosOlho {
-  lagoftalmo: boolean;
-  ectropio: boolean;
+  diminuicao_sensibilidade_cornea: boolean;
+  diminuicao_forca_palpebras: boolean;
+  /** Anotação livre do "fecha olhos sem força". */
+  fecha_sem_forca: string;
+  /** Fenda ao fechar com força, em mm. Maior que 0 = lagoftalmo (grau 2). */
+  fenda_mm: number | null;
   triquiase: boolean;
-  opacidade_corneana_central: boolean;
-  acuidade_visual: AcuidadeVisual;
-  /** 0 a 5. Abaixo de 5 sem deformidade visível caracteriza grau 1. */
-  forca_palpebral: number;
+  ectropio: boolean;
+  opacidade_corneana: boolean;
+  /** Decimal, tabela de optotipos "E" a 3 m. Abaixo de 0,1 = grau 2. */
+  acuidade_visual: number | null;
+  [item: string]: boolean | string | number | null;
 }
 
 export interface IMapaRostoOlhos {
-  direito: IAchadosOlho;
-  esquerdo: IAchadosOlho;
+  nariz: { queixas: string } & IBilateral<Record<string, boolean>>;
+  olhos: { queixas: string } & IBilateral<IAchadosOlho>;
 }
 
-export interface IPalpacaoNervo {
-  espessamento: boolean;
-  dor: boolean;
+/** Alterações combináveis (E, D, C). Nenhuma marcada = Normal. */
+export type IPalpacaoNervo = Record<string, boolean>;
+
+/** Nervo → lados. Os nervos de cada membro vêm de `/api/ans/estrutura/`. */
+export type INervosDoMembro = Record<string, IBilateral<IPalpacaoNervo>>;
+
+export interface IMapaPalpacaoNervos {
+  membros_superiores: INervosDoMembro;
+  membros_inferiores: INervosDoMembro;
 }
 
-/** Chaveado pelo nome do nervo, que vem de `/api/ans/estrutura/`. */
-export type IMapaPalpacaoNervos = Record<
-  string,
-  { direito: IPalpacaoNervo; esquerdo: IPalpacaoNervo }
->;
-
-/** Força muscular e achados de inspeção de um segmento (uma mão ou um pé). */
+/** Força e deficiências visíveis de uma mão ou de um pé. */
 export interface ISegmentoMotor {
-  /** Músculo → grau de força de 0 a 5. */
+  /** Ação testada → força de 0 a 5. */
   forca: Record<string, number>;
-  /** Achado de inspeção → presente. Qualquer um verdadeiro caracteriza grau 2. */
+  /** Mão/pé caído, atrofia muscular. Qualquer um verdadeiro caracteriza grau 2. */
   achados: Record<string, boolean>;
 }
 
 export interface IMapaForcaMotora {
-  maos: { direita: ISegmentoMotor; esquerda: ISegmentoMotor };
-  pes: { direito: ISegmentoMotor; esquerdo: ISegmentoMotor };
+  maos: { queixas: string } & IBilateralMao<ISegmentoMotor>;
+  pes: { queixas: string } & IBilateral<ISegmentoMotor>;
 }
 
-/** Ponto da malha → filamento mais leve que o paciente sentiu. */
-export type IPontosMonofilamento = Record<string, Monofilamento>;
+/** Símbolo anotado sobre o desenho, em coordenadas normalizadas (0 a 1). */
+export interface IAnotacaoANS {
+  tipo: string;
+  x?: number;
+  y?: number;
+}
+
+/** Sensibilidade de uma mão ou de um pé. Ponto `null` = não testado. */
+export interface ISensibilidadeLado {
+  pontos: Record<string, Monofilamento | null>;
+  anotacoes: IAnotacaoANS[];
+}
 
 export interface IMapaMonofilamentos {
-  maos: { direita: IPontosMonofilamento; esquerda: IPontosMonofilamento };
-  pes: { direito: IPontosMonofilamento; esquerdo: IPontosMonofilamento };
+  maos: IBilateralMao<ISensibilidadeLado>;
+  pes: IBilateral<ISensibilidadeLado>;
+}
+
+export interface IItemANS {
+  chave: string;
+  rotulo: string;
 }
 
 /**
- * Desenho da ANS servido por `GET /api/ans/estrutura/`.
+ * Desenho da ANS servido por `GET /api/ans/estrutura/`, com os rótulos.
  *
  * O formulário é montado a partir daqui em vez de repetir as listas em TypeScript:
  * assim a tela e o cálculo do GIF não podem divergir.
  */
 export interface IEstruturaANS {
-  nervos: string[];
-  musculos_mao: string[];
-  musculos_pe: string[];
+  itens_nariz: IItemANS[];
+  achados_olho_grau_1: IItemANS[];
+  achados_olho_grau_2: IItemANS[];
+  acuidade_grau_2: number;
+  nervos_membros_superiores: IItemANS[];
+  nervos_membros_inferiores: IItemANS[];
+  alteracoes_nervo: (IItemANS & { sigla: string })[];
+  acoes_mao: (IItemANS & { nervo: string })[];
+  acoes_pe: (IItemANS & { nervo: string })[];
+  escala_forca: { valor: number; rotulo: string }[];
+  forca_normal: number;
+  achados_mao: IItemANS[];
+  achados_pe: IItemANS[];
   pontos_mao: string[];
   pontos_pe: string[];
-  monofilamentos: Monofilamento[];
-  achados_mao: string[];
-  achados_pe: string[];
-  achados_olho: string[];
-  forca_normal: number;
-  limiar_normal_mao: Monofilamento;
-  limiar_normal_pe: Monofilamento;
+  monofilamentos: { chave: Monofilamento; rotulo: string }[];
+  limiar_normal: Monofilamento;
+  anotacoes: (IItemANS & { simbolo: string; grau_2_direto: boolean })[];
   ficha_em_branco: {
     mapa_rosto_olhos: IMapaRostoOlhos;
     mapa_palpacao_nervos: IMapaPalpacaoNervos;
@@ -237,12 +273,25 @@ export interface IAvaliacaoNeurologica {
   readonly grau_incapacidade_pes: GrauIncapacidade;
   /** O maior entre olhos, mãos e pés. Calculado no backend, nunca digitado. */
   readonly grau_incapacidade_maior: GrauIncapacidade;
+  /** Grau por lado — D(a) E(b) olhos, D(c) E(d) mãos, D(e) E(f) pés. */
+  readonly grau_incapacidade_olho_direito: GrauIncapacidade;
+  readonly grau_incapacidade_olho_esquerdo: GrauIncapacidade;
+  readonly grau_incapacidade_mao_direita: GrauIncapacidade;
+  readonly grau_incapacidade_mao_esquerda: GrauIncapacidade;
+  readonly grau_incapacidade_pe_direito: GrauIncapacidade;
+  readonly grau_incapacidade_pe_esquerdo: GrauIncapacidade;
+  /** a+b+c+d+e+f, de 0 a 12. `null` se algum lado não foi avaliado. */
+  readonly soma_graus_incapacidade: number | null;
   mapa_rosto_olhos: IMapaRostoOlhos;
   mapa_palpacao_nervos: IMapaPalpacaoNervos;
   mapa_forca_motora: IMapaForcaMotora;
   mapa_sensibilidade_monofilamentos: IMapaMonofilamentos;
+  observacoes: string;
   pessoa: UUID;
   readonly pessoa_nome: string;
+  /** Assinatura da ficha: o backend grava quem está logado. */
+  profissional_responsavel: IdUsuario | null;
+  readonly profissional_nome: string | null;
 }
 
 /** Exame solicitado e seu laudo. */
@@ -576,10 +625,19 @@ export type PayloadAvaliacaoNeurologica = Omit<
   IAvaliacaoNeurologica,
   | "id_avaliacao_neurologica"
   | "pessoa_nome"
+  | "profissional_responsavel"
+  | "profissional_nome"
   | "grau_incapacidade_olhos"
   | "grau_incapacidade_maos"
   | "grau_incapacidade_pes"
   | "grau_incapacidade_maior"
+  | "grau_incapacidade_olho_direito"
+  | "grau_incapacidade_olho_esquerdo"
+  | "grau_incapacidade_mao_direita"
+  | "grau_incapacidade_mao_esquerda"
+  | "grau_incapacidade_pe_direito"
+  | "grau_incapacidade_pe_esquerdo"
+  | "soma_graus_incapacidade"
 >;
 
 /* --------------------------------- Fichas multidisciplinares (espelham o backend) */

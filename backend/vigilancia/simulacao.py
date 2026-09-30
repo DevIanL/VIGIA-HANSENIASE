@@ -233,17 +233,32 @@ def mapas_ans(grau: int) -> dict[str, Any]:
     a ele, e o `save()` da ANS o calcula como faria com a ficha vinda da tela.
     """
     ficha = ans.ficha_em_branco()
+    sensibilidade = ficha["mapa_sensibilidade_monofilamentos"]
+    # Exame completo: todo ponto testado. Sente o verde, salvo onde o grau pede perda.
+    for segmento in sensibilidade.values():
+        for lado in segmento.values():
+            lado["pontos"] = dict.fromkeys(lado["pontos"], "VERDE")
+    ficha["mapa_rosto_olhos"]["olhos"]["direito"]["acuidade_visual"] = 1.0
+    ficha["mapa_rosto_olhos"]["olhos"]["esquerdo"]["acuidade_visual"] = 1.0
+    ficha["mapa_rosto_olhos"]["olhos"]["direito"]["fenda_mm"] = 0
+    ficha["mapa_rosto_olhos"]["olhos"]["esquerdo"]["fenda_mm"] = 0
     if grau >= 1:
-        # Violeta está acima do limiar normal do pé: sensibilidade plantar diminuída.
+        # Vermelho (4 g): não sente o violeta — sensibilidade plantar alterada.
         for lado in ("direito", "esquerdo"):
             for ponto in ("p1", "p2", "p3"):
-                ficha["mapa_sensibilidade_monofilamentos"]["pes"][lado][ponto] = "VIOLETA"
-            ficha["mapa_palpacao_nervos"]["tibial"][lado]["espessamento"] = True
+                sensibilidade["pes"][lado]["pontos"][ponto] = "VERMELHO"
+            nervo = ficha["mapa_palpacao_nervos"]["membros_inferiores"]["tibial"][lado]
+            nervo["espessado"] = True
+        ficha["mapa_forca_motora"]["pes"]["queixas"] = "Dormência na planta dos pés."
     if grau >= 2:
         mao = ficha["mapa_forca_motora"]["maos"]["direita"]
-        mao["achados"]["garra"] = True
-        mao["forca"]["abdutor_minimo"] = 3
-        ficha["mapa_palpacao_nervos"]["ulnar"]["direito"].update(espessamento=True, dor=True)
+        mao["forca"]["abducao_quinto_dedo"] = 3
+        sensibilidade["maos"]["direita"]["anotacoes"].append(
+            {"tipo": "GARRA_MOVEL", "x": 0.2, "y": 0.3}
+        )
+        ficha["mapa_palpacao_nervos"]["membros_superiores"]["ulnar"]["direito"].update(
+            espessado=True, dor=True
+        )
     return ficha
 
 
@@ -541,6 +556,7 @@ class Simulacao:
                 pessoa=pessoa,
                 data_hora_avaliacao_neurologica=self.instante(dia, 10),
                 momento_avaliacao=momento,
+                profissional_responsavel=self.profissional,
                 **mapas_ans(grau),
             )
         )

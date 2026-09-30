@@ -32,21 +32,7 @@ from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
-from vigilancia.ans import (
-    ACHADOS_GRAU_2_MAO,
-    ACHADOS_GRAU_2_OLHO,
-    ACHADOS_GRAU_2_PE,
-    FORCA_NORMAL,
-    LIMIAR_NORMAL_MAO,
-    LIMIAR_NORMAL_PE,
-    MONOFILAMENTOS,
-    MUSCULOS_MAO,
-    MUSCULOS_PE,
-    NERVOS,
-    PONTOS_MAO,
-    PONTOS_PE,
-    ficha_em_branco,
-)
+from vigilancia.ans import estrutura as estrutura_da_ans
 from vigilancia.farmacia import avaliar_dispensacao
 from vigilancia.filtros import FiltroContato, FiltroPessoa, FiltroTriagem
 from vigilancia.indicadores import aniversario, montar_painel
@@ -182,11 +168,18 @@ class LesaoViewSet(viewsets.ModelViewSet[Lesao]):
 class AvaliacaoNeurologicaViewSet(viewsets.ModelViewSet[AvaliacaoNeurologica]):
     """Avaliação Neurológica Simplificada (ANS) e os graus de incapacidade."""
 
-    queryset = AvaliacaoNeurologica.objects.select_related("pessoa")
+    queryset = AvaliacaoNeurologica.objects.select_related("pessoa", "profissional_responsavel")
     serializer_class = AvaliacaoNeurologicaSerializer
     filterset_fields = ("pessoa", "momento_avaliacao", "grau_incapacidade_maior")
     search_fields = ("pessoa__nome_completo__unaccent",)
     ordering_fields = ("data_hora_avaliacao_neurologica", "grau_incapacidade_maior")
+
+    def perform_create(self, serializer: BaseSerializer[AvaliacaoNeurologica]) -> None:
+        """Carimba quem examinou, quando o cliente não informa — é a assinatura da ANS."""
+        if not serializer.validated_data.get("profissional_responsavel"):
+            serializer.save(profissional_responsavel=self.request.user)
+        else:
+            serializer.save()
 
 
 class InvestigacaoLaboratorialViewSet(viewsets.ModelViewSet[InvestigacaoLaboratorial]):
@@ -540,9 +533,9 @@ class IndicadoresView(APIView):
 class EstruturaANSView(APIView):
     """Desenho da Avaliação Neurológica Simplificada, servido pelo backend.
 
-    O formulário do frontend é montado a partir daqui — nervos, músculos, pontos de
-    monofilamento, achados de inspeção e a ficha em branco vêm todos de
-    `vigilancia/ans.py`, que é o mesmo módulo que calcula o GIF.
+    O formulário do frontend é montado a partir daqui — itens da face, nervos, ações
+    de força, pontos de monofilamento, anotações, rótulos e a ficha em branco vêm
+    todos de `vigilancia/ans.py`, que é o mesmo módulo que calcula o GIF.
 
     Sem isso, a tela e o cálculo seriam duas listas mantidas à mão em linguagens
     diferentes: bastaria alguém acrescentar um achado num lado para o outro passar a
@@ -550,23 +543,7 @@ class EstruturaANSView(APIView):
     """
 
     def get(self, request: Request) -> Response:
-        return Response(
-            {
-                "nervos": list(NERVOS),
-                "musculos_mao": list(MUSCULOS_MAO),
-                "musculos_pe": list(MUSCULOS_PE),
-                "pontos_mao": list(PONTOS_MAO),
-                "pontos_pe": list(PONTOS_PE),
-                "monofilamentos": list(MONOFILAMENTOS),
-                "achados_mao": list(ACHADOS_GRAU_2_MAO),
-                "achados_pe": list(ACHADOS_GRAU_2_PE),
-                "achados_olho": list(ACHADOS_GRAU_2_OLHO),
-                "forca_normal": FORCA_NORMAL,
-                "limiar_normal_mao": LIMIAR_NORMAL_MAO,
-                "limiar_normal_pe": LIMIAR_NORMAL_PE,
-                "ficha_em_branco": ficha_em_branco(),
-            }
-        )
+        return Response(estrutura_da_ans())
 
 
 class EstruturaMultidisciplinarView(APIView):

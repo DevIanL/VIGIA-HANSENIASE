@@ -8,7 +8,8 @@ serviço. Dois erros aqui são silenciosos e graves:
 - **perder o pior lado** — um paciente com garra numa das mãos sairia como grau 0 se
   o cálculo olhasse só a outra.
 
-Ambos têm teste próprio abaixo.
+Ambos têm teste próprio abaixo. As regras seguem a legenda oficial do formulário
+(`.context/05-ANS.md`, seção 7), com o limiar de 2 g (violeta) nas mãos e nos pés.
 """
 
 from __future__ import annotations
@@ -20,24 +21,31 @@ import pytest
 from django.contrib.auth.models import User
 from django.test import Client
 
-from vigilancia.ans import calcular_gif, ficha_em_branco
+from vigilancia.ans import GrausIncapacidade, calcular_gif, ficha_em_branco
 from vigilancia.models import AvaliacaoNeurologica, Pessoa, UnidadeSaude
 
 
-def mapas(**alteracoes: Any) -> dict[str, Any]:
-    """Ficha normal, com as alterações pedidas aplicadas por cima."""
-    base = ficha_em_branco()
-    base.update(alteracoes)
-    return base
-
-
-def gif(fichas: dict[str, Any]) -> tuple[int | None, int | None, int | None, int | None]:
-    r = calcular_gif(
-        fichas["mapa_rosto_olhos"],
-        fichas["mapa_forca_motora"],
-        fichas["mapa_sensibilidade_monofilamentos"],
+def calcular(ficha: dict[str, Any]) -> GrausIncapacidade:
+    return calcular_gif(
+        ficha["mapa_rosto_olhos"],
+        ficha["mapa_forca_motora"],
+        ficha["mapa_sensibilidade_monofilamentos"],
     )
+
+
+def gif(ficha: dict[str, Any]) -> tuple[int | None, int | None, int | None, int | None]:
+    r = calcular(ficha)
     return (r.olhos, r.maos, r.pes, r.maior)
+
+
+def olho(ficha: dict[str, Any], lado: str = "direito") -> dict[str, Any]:
+    resultado: dict[str, Any] = ficha["mapa_rosto_olhos"]["olhos"][lado]
+    return resultado
+
+
+def sens(ficha: dict[str, Any], segmento: str, lado: str) -> dict[str, Any]:
+    resultado: dict[str, Any] = ficha["mapa_sensibilidade_monofilamentos"][segmento][lado]
+    return resultado
 
 
 # --------------------------------------------------------------- Não avaliado
@@ -45,78 +53,147 @@ def gif(fichas: dict[str, Any]) -> tuple[int | None, int | None, int | None, int
 
 def test_mapa_vazio_nao_e_grau_zero() -> None:
     """O erro mais perigoso: declarar "sem incapacidade" sobre ficha em branco."""
-    assert calcular_gif({}, {}, {}) == (None, None, None, None)
+    r = calcular_gif({}, {}, {})
+    assert (r.olhos, r.maos, r.pes, r.maior, r.soma) == (None, None, None, None, None)
 
 
 def test_avaliacao_parcial_so_pontua_o_que_foi_avaliado() -> None:
     """Só os olhos foram examinados: mãos e pés continuam "não avaliados"."""
     ficha = ficha_em_branco()
-    ficha["mapa_rosto_olhos"]["direito"]["lagoftalmo"] = True
+    olho(ficha)["fenda_mm"] = 3
 
-    olhos, maos, pes, maior = calcular_gif(ficha["mapa_rosto_olhos"], {}, {})
+    r = calcular_gif(ficha["mapa_rosto_olhos"], {}, {})
 
-    assert (olhos, maos, pes) == (2, None, None)
-    assert maior == 2
+    assert (r.olhos, r.maos, r.pes, r.maior) == (2, None, None, 2)
 
 
 def test_ficha_completa_normal_e_grau_zero() -> None:
     """Aqui o zero é legítimo: tudo foi avaliado e nada foi encontrado."""
-    assert gif(ficha_em_branco()) == (0, 0, 0, 0)
+    r = calcular(ficha_em_branco())
+    assert (r.olhos, r.maos, r.pes, r.maior, r.soma) == (0, 0, 0, 0, 0)
 
 
 # ---------------------------------------------------------------------- Olhos
 
 
-@pytest.mark.parametrize(
-    "achado",
-    ["lagoftalmo", "ectropio", "triquiase", "opacidade_corneana_central"],
-)
+@pytest.mark.parametrize("achado", ["ectropio", "triquiase", "opacidade_corneana"])
 def test_deformidade_ocular_visivel_e_grau_2(achado: str) -> None:
     ficha = ficha_em_branco()
-    ficha["mapa_rosto_olhos"]["esquerdo"][achado] = True
+    olho(ficha, "esquerdo")[achado] = True
 
     assert gif(ficha)[0] == 2
 
 
-@pytest.mark.parametrize("acuidade", ["MENOR_0_1", "NAO_CONTA_DEDOS"])
-def test_acuidade_reduzida_e_grau_2(acuidade: str) -> None:
+def test_fenda_ao_fechar_com_forca_e_lagoftalmo_grau_2() -> None:
     ficha = ficha_em_branco()
-    ficha["mapa_rosto_olhos"]["direito"]["acuidade_visual"] = acuidade
+    olho(ficha)["fenda_mm"] = 2
 
     assert gif(ficha)[0] == 2
 
 
-def test_forca_palpebral_reduzida_sem_deformidade_e_grau_1() -> None:
+def test_fenda_zero_nao_e_lagoftalmo() -> None:
     ficha = ficha_em_branco()
-    ficha["mapa_rosto_olhos"]["direito"]["forca_palpebral"] = 3
+    olho(ficha)["fenda_mm"] = 0
+
+    assert gif(ficha)[0] == 0
+
+
+@pytest.mark.parametrize(("acuidade", "grau"), [(0.05, 2), (0.1, 0), (1.0, 0)])
+def test_acuidade_abaixo_de_0_1_e_grau_2(acuidade: float, grau: int) -> None:
+    ficha = ficha_em_branco()
+    olho(ficha)["acuidade_visual"] = acuidade
+
+    assert gif(ficha)[0] == grau
+
+
+@pytest.mark.parametrize(
+    "achado", ["diminuicao_sensibilidade_cornea", "diminuicao_forca_palpebras"]
+)
+def test_alteracao_sem_deformidade_no_olho_e_grau_1(achado: str) -> None:
+    ficha = ficha_em_branco()
+    olho(ficha)[achado] = True
 
     assert gif(ficha)[0] == 1
+
+
+def test_nariz_nao_entra_no_gif() -> None:
+    ficha = ficha_em_branco()
+    ficha["mapa_rosto_olhos"]["nariz"]["direito"]["perfuracao_septo"] = True
+
+    assert gif(ficha) == (0, 0, 0, 0)
 
 
 # ----------------------------------------------------------------------- Mãos
 
 
-@pytest.mark.parametrize(
-    "achado", ["garra", "reabsorcao", "mao_caida", "lesao_trofica", "lesao_traumatica"]
-)
-def test_achado_de_inspecao_na_mao_e_grau_2(achado: str) -> None:
+@pytest.mark.parametrize("achado", ["mao_caida", "atrofia_muscular"])
+def test_deficiencia_visivel_na_mao_e_grau_2(achado: str) -> None:
     ficha = ficha_em_branco()
     ficha["mapa_forca_motora"]["maos"]["direita"]["achados"][achado] = True
 
     assert gif(ficha)[1] == 2
 
 
-def test_sensibilidade_palmar_diminuida_e_grau_1() -> None:
-    """Na mão, sentir apenas o azul já indica diminuição."""
+@pytest.mark.parametrize("tipo", ["GARRA_MOVEL", "GARRA_RIGIDA", "REABSORCAO"])
+def test_garra_e_reabsorcao_sao_grau_2_sempre(tipo: str) -> None:
     ficha = ficha_em_branco()
-    ficha["mapa_sensibilidade_monofilamentos"]["maos"]["esquerda"]["p4"] = "AZUL"
+    sens(ficha, "maos", "esquerda")["anotacoes"].append({"tipo": tipo, "x": 0.5, "y": 0.5})
+
+    assert gif(ficha)[1] == 2
+
+
+@pytest.mark.parametrize("tipo", ["LESAO_TROFICA", "LESAO_TRAUMATICA"])
+def test_lesao_sem_perda_dos_2g_nao_entra_no_grau(tipo: str) -> None:
+    """A legenda: lesão só conta em área que não sente o 2 g."""
+    ficha = ficha_em_branco()
+    lado = sens(ficha, "maos", "direita")
+    lado["pontos"]["p1"] = "VIOLETA"
+    lado["anotacoes"].append({"tipo": tipo, "x": 0.5, "y": 0.5})
+
+    assert gif(ficha)[1] == 0
+
+
+@pytest.mark.parametrize("tipo", ["LESAO_TROFICA", "LESAO_TRAUMATICA"])
+def test_lesao_com_perda_dos_2g_e_grau_2(tipo: str) -> None:
+    ficha = ficha_em_branco()
+    lado = sens(ficha, "maos", "direita")
+    lado["pontos"]["p1"] = "VERMELHO"
+    lado["anotacoes"].append({"tipo": tipo, "x": 0.5, "y": 0.5})
+
+    assert gif(ficha)[1] == 2
+
+
+def test_lesao_so_conta_com_perda_na_mesma_mao() -> None:
+    """Perda de sensibilidade na mão esquerda não valida a lesão da direita."""
+    ficha = ficha_em_branco()
+    sens(ficha, "maos", "esquerda")["pontos"]["p1"] = "PRETO"
+    sens(ficha, "maos", "direita")["anotacoes"].append(
+        {"tipo": "LESAO_TROFICA", "x": 0.5, "y": 0.5}
+    )
+
+    r = calcular(ficha)
+    assert (r.mao_direita, r.mao_esquerda) == (0, 1)
+
+
+@pytest.mark.parametrize("filamento", ["VERDE", "AZUL", "VIOLETA"])
+def test_quem_sente_o_2g_tem_sensibilidade_preservada(filamento: str) -> None:
+    ficha = ficha_em_branco()
+    sens(ficha, "maos", "esquerda")["pontos"]["p4"] = filamento
+
+    assert gif(ficha)[1] == 0
+
+
+@pytest.mark.parametrize("filamento", ["VERMELHO", "LARANJA", "ROSA", "PRETO"])
+def test_nao_sentir_o_2g_na_mao_e_grau_1(filamento: str) -> None:
+    ficha = ficha_em_branco()
+    sens(ficha, "maos", "esquerda")["pontos"]["p4"] = filamento
 
     assert gif(ficha)[1] == 1
 
 
 def test_forca_reduzida_na_mao_e_grau_1() -> None:
     ficha = ficha_em_branco()
-    ficha["mapa_forca_motora"]["maos"]["direita"]["forca"]["abdutor_minimo"] = 3
+    ficha["mapa_forca_motora"]["maos"]["direita"]["forca"]["abducao_quinto_dedo"] = 4
 
     assert gif(ficha)[1] == 1
 
@@ -124,51 +201,80 @@ def test_forca_reduzida_na_mao_e_grau_1() -> None:
 def test_pior_mao_prevalece() -> None:
     """Garra numa das mãos não pode ser diluída pela outra estar normal."""
     ficha = ficha_em_branco()
-    ficha["mapa_forca_motora"]["maos"]["esquerda"]["achados"]["garra"] = True
+    sens(ficha, "maos", "esquerda")["anotacoes"].append({"tipo": "GARRA_RIGIDA"})
 
-    assert gif(ficha)[1] == 2
+    r = calcular(ficha)
+    assert (r.mao_direita, r.mao_esquerda, r.maos) == (0, 2, 2)
 
 
 # ------------------------------------------------------------------------ Pés
 
 
-@pytest.mark.parametrize(
-    "achado",
-    ["garra", "reabsorcao", "pe_caido", "contratura_tornozelo", "lesao_trofica"],
-)
-def test_achado_de_inspecao_no_pe_e_grau_2(achado: str) -> None:
+@pytest.mark.parametrize("achado", ["pe_caido", "atrofia_muscular"])
+def test_deficiencia_visivel_no_pe_e_grau_2(achado: str) -> None:
     ficha = ficha_em_branco()
     ficha["mapa_forca_motora"]["pes"]["esquerdo"]["achados"][achado] = True
 
     assert gif(ficha)[2] == 2
 
 
-def test_azul_no_pe_ainda_e_normal() -> None:
-    """O pé exige mais pressão que a mão: o limiar normal vai até o azul."""
+def test_violeta_no_pe_e_normal() -> None:
+    """Mesmo limiar da mão: sentir o 2 g é sensibilidade plantar preservada."""
     ficha = ficha_em_branco()
-    ficha["mapa_sensibilidade_monofilamentos"]["pes"]["direito"]["p3"] = "AZUL"
+    sens(ficha, "pes", "direito")["pontos"]["p3"] = "VIOLETA"
 
     assert gif(ficha)[2] == 0
 
 
-@pytest.mark.parametrize("filamento", ["VIOLETA", "VERMELHO", "LARANJA", "ROSA", "PRETO"])
-def test_filamento_acima_do_limiar_do_pe_e_grau_1(filamento: str) -> None:
+def test_nao_sentir_o_2g_no_pe_e_grau_1() -> None:
     ficha = ficha_em_branco()
-    ficha["mapa_sensibilidade_monofilamentos"]["pes"]["direito"]["p3"] = filamento
+    sens(ficha, "pes", "direito")["pontos"]["p3"] = "VERMELHO"
 
     assert gif(ficha)[2] == 1
 
 
-# ----------------------------------------------------------------- Grau maior
+def test_forca_reduzida_no_pe_e_grau_1() -> None:
+    ficha = ficha_em_branco()
+    ficha["mapa_forca_motora"]["pes"]["direito"]["forca"]["dorsiflexao_pe"] = 3
+
+    assert gif(ficha)[2] == 1
+
+
+# ----------------------------------------------------------- Maior e soma
 
 
 def test_maior_e_o_pior_entre_os_segmentos() -> None:
     ficha = ficha_em_branco()
-    ficha["mapa_rosto_olhos"]["direito"]["forca_palpebral"] = 4  # olhos 1
-    ficha["mapa_forca_motora"]["maos"]["direita"]["achados"]["garra"] = True  # mãos 2
+    olho(ficha)["diminuicao_forca_palpebras"] = True  # olhos 1
+    sens(ficha, "maos", "direita")["anotacoes"].append({"tipo": "REABSORCAO"})  # mãos 2
     # pés permanecem normais (0)
 
     assert gif(ficha) == (1, 2, 0, 2)
+
+
+def test_soma_e_a_soma_dos_seis_lados() -> None:
+    ficha = ficha_em_branco()
+    olho(ficha, "esquerdo")["diminuicao_sensibilidade_cornea"] = True  # b = 1
+    sens(ficha, "maos", "direita")["anotacoes"].append({"tipo": "GARRA_MOVEL"})  # c = 2
+    sens(ficha, "pes", "esquerdo")["pontos"]["p1"] = "ROSA"  # f = 1
+
+    r = calcular(ficha)
+    assert (r.olho_direito, r.olho_esquerdo) == (0, 1)
+    assert (r.mao_direita, r.mao_esquerda) == (2, 0)
+    assert (r.pe_direito, r.pe_esquerdo) == (0, 1)
+    assert r.soma == 4
+
+
+def test_soma_fica_em_branco_com_um_lado_nao_avaliado() -> None:
+    """Soma parcial pareceria incapacidade menor do que a real."""
+    ficha = ficha_em_branco()
+    ficha["mapa_forca_motora"]["pes"]["esquerdo"] = {}
+    ficha["mapa_sensibilidade_monofilamentos"]["pes"]["esquerdo"] = {}
+
+    r = calcular(ficha)
+    assert r.pe_esquerdo is None
+    assert r.maior == 0
+    assert r.soma is None
 
 
 # -------------------------------------------------------- Robustez do parser
@@ -179,13 +285,13 @@ def test_maior_e_o_pior_entre_os_segmentos() -> None:
     [
         {"maos": "texto no lugar do dicionário"},
         {"maos": {"direita": None}},
-        {"maos": {"direita": {"forca": {"abdutor_minimo": "cinco"}}}},
-        {"pes": {"direito": {"achados": {"garra": "sim"}}}},
+        {"maos": {"direita": {"forca": {"abducao_polegar": "cinco"}}}},
+        {"pes": {"direito": {"achados": {"pe_caido": "sim"}}}},
     ],
 )
 def test_mapa_malformado_nao_derruba_o_calculo(lixo: dict[str, Any]) -> None:
     """Formulário salvo pela metade não pode estourar erro 500 no atendimento."""
-    resultado = calcular_gif({}, lixo, {})
+    resultado = calcular_gif({"olhos": "lixo"}, lixo, {"maos": {"direita": {"anotacoes": "x"}}})
 
     assert resultado.maior in (None, 0, 1, 2)
 
@@ -193,9 +299,17 @@ def test_mapa_malformado_nao_derruba_o_calculo(lixo: dict[str, Any]) -> None:
 def test_achado_com_string_nao_conta_como_verdadeiro() -> None:
     """`"sim"` não é `True`: só o booleano marca o achado."""
     ficha = ficha_em_branco()
-    ficha["mapa_forca_motora"]["pes"]["direito"]["achados"]["garra"] = "sim"
+    ficha["mapa_forca_motora"]["pes"]["direito"]["achados"]["pe_caido"] = "sim"
 
     assert gif(ficha)[2] == 0
+
+
+def test_booleano_nao_e_medida() -> None:
+    """`True` é `int` em Python; como fenda, não pode virar "1 mm"."""
+    ficha = ficha_em_branco()
+    olho(ficha)["fenda_mm"] = True
+
+    assert gif(ficha)[0] == 0
 
 
 # ------------------------------------------------------- Persistência e API
@@ -214,29 +328,32 @@ def paciente(db: None) -> Pessoa:
 
 def test_gif_e_gravado_pelo_save_do_model(paciente: Pessoa) -> None:
     ficha = ficha_em_branco()
-    ficha["mapa_forca_motora"]["maos"]["direita"]["achados"]["garra"] = True
+    sens(ficha, "maos", "direita")["anotacoes"].append({"tipo": "GARRA_MOVEL"})
 
     ans = AvaliacaoNeurologica.objects.create(pessoa=paciente, **ficha)
 
     ans.refresh_from_db()
     assert (ans.grau_incapacidade_olhos, ans.grau_incapacidade_maos) == (0, 2)
+    assert (ans.grau_incapacidade_mao_direita, ans.grau_incapacidade_mao_esquerda) == (2, 0)
     assert ans.grau_incapacidade_maior == 2
+    assert ans.soma_graus_incapacidade == 2
 
 
 def test_gif_e_recalculado_quando_o_mapa_muda(paciente: Pessoa) -> None:
     ans = AvaliacaoNeurologica.objects.create(pessoa=paciente, **ficha_em_branco())
     assert ans.grau_incapacidade_maior == 0
 
-    ans.mapa_rosto_olhos["direito"]["lagoftalmo"] = True
+    ans.mapa_rosto_olhos["olhos"]["direito"]["fenda_mm"] = 4
     ans.save()
 
     ans.refresh_from_db()
     assert ans.grau_incapacidade_maior == 2
+    assert ans.grau_incapacidade_olho_direito == 2
 
 
 def test_api_ignora_grau_enviado_pelo_cliente(paciente: Pessoa) -> None:
     """A tela não pode contrabandear um grau que os achados não sustentam."""
-    User.objects.create_user("medico", password="x")
+    medico = User.objects.create_user("medico", password="x")
     cliente = Client(headers={"accept": "application/json"})
     assert cliente.login(username="medico", password="x")
 
@@ -250,7 +367,9 @@ def test_api_ignora_grau_enviado_pelo_cliente(paciente: Pessoa) -> None:
             **ficha,
             # Tentativa de forçar "sem incapacidade" contra os achados:
             "grau_incapacidade_pes": 0,
+            "grau_incapacidade_pe_direito": 0,
             "grau_incapacidade_maior": 0,
+            "soma_graus_incapacidade": 0,
         },
         content_type="application/json",
     )
@@ -258,4 +377,8 @@ def test_api_ignora_grau_enviado_pelo_cliente(paciente: Pessoa) -> None:
     assert resposta.status_code == 201, resposta.content
     corpo = resposta.json()
     assert corpo["grau_incapacidade_pes"] == 2
+    assert corpo["grau_incapacidade_pe_direito"] == 2
     assert corpo["grau_incapacidade_maior"] == 2
+    assert corpo["soma_graus_incapacidade"] == 2
+    # A assinatura é de quem está logado.
+    assert corpo["profissional_responsavel"] == medico.pk

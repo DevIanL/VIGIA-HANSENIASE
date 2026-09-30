@@ -86,7 +86,7 @@ def ficha(
 
 def ans_grau_2(p: Pessoa, quando: date) -> AvaliacaoNeurologica:
     mapas: dict[str, Any] = ficha_em_branco()
-    mapas["mapa_rosto_olhos"]["direito"]["lagoftalmo"] = True
+    mapas["mapa_rosto_olhos"]["olhos"]["direito"]["triquiase"] = True
     return AvaliacaoNeurologica.objects.create(
         pessoa=p,
         momento_avaliacao=AvaliacaoNeurologica.MomentoAvaliacao.INICIAL,

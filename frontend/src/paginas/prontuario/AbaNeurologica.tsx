@@ -1,11 +1,14 @@
 /**
  * Aba da Avaliação Neurológica Simplificada (ANS).
  *
- * O formulário inteiro é montado a partir de `GET /api/ans/estrutura/` — nervos,
- * músculos, pontos de monofilamento e achados de inspeção vêm do mesmo módulo que
- * calcula o GIF. Repetir essas listas aqui em TypeScript criaria duas verdades:
- * bastaria acrescentar um achado no backend para a tela deixar de perguntá-lo, em
- * silêncio.
+ * Espelha o formulário oficial do Ministério da Saúde (`.context/05-ANS.md`): face,
+ * membros superiores, membros inferiores e resultados, sempre com o lado **direito**
+ * e o **esquerdo** do paciente lado a lado, como nas colunas do papel.
+ *
+ * O formulário inteiro é montado a partir de `GET /api/ans/estrutura/` — itens,
+ * nervos, ações de força, pontos, anotações e rótulos vêm do mesmo módulo que calcula
+ * o GIF. Repetir essas listas aqui em TypeScript criaria duas verdades: bastaria
+ * acrescentar um achado no backend para a tela deixar de perguntá-lo, em silêncio.
  *
  * O GIF exibido é sempre o que o servidor gravou. A tela não recalcula nem oferece
  * campo para digitá-lo — é a regra clínica mais sensível deste módulo, e ela tem uma
@@ -13,7 +16,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   atualizarAvaliacaoNeurologica,
@@ -21,29 +24,28 @@ import {
   listarAvaliacoesNeurologicas,
   obterEstruturaANS,
 } from "../../api/recursos";
-import { Bloco, Marcacao, Selecao } from "../../componentes/campos";
+import { AreaTexto, Bloco, Selecao } from "../../componentes/campos";
 import { EstadoVazio } from "../../componentes/EstadoVazio";
 import { PainelGIF } from "../../componentes/PainelGIF";
 import { formatarData } from "../../formato";
 import {
-  AcuidadeVisual,
-  CorDoMonofilamento,
+  MarcacaoDoMonofilamento,
   MomentoAvaliacao,
-  Monofilamento,
-  RotuloAcuidadeVisual,
-  RotuloForcaMuscular,
+  NomeDoMonofilamento,
   RotuloMomentoAvaliacao,
-  RotuloMonofilamento,
   opcoes,
-  rotuloANS,
+  type IAchadosOlho,
   type IAvaliacaoNeurologica,
   type IEstruturaANS,
+  type IItemANS,
   type IMapaForcaMotora,
   type IMapaMonofilamentos,
   type IMapaPalpacaoNervos,
   type IMapaRostoOlhos,
-  type IPontosMonofilamento,
+  type INervosDoMembro,
   type ISegmentoMotor,
+  type ISensibilidadeLado,
+  type Monofilamento,
 } from "../../types";
 import { usePacienteDoProntuario } from "../contextoProntuario";
 
@@ -53,256 +55,528 @@ interface IFicha {
   mapa_palpacao_nervos: IMapaPalpacaoNervos;
   mapa_forca_motora: IMapaForcaMotora;
   mapa_sensibilidade_monofilamentos: IMapaMonofilamentos;
+  observacoes: string;
 }
 
-const FORCAS = [5, 4, 3, 2, 1, 0];
+/** Um lado do paciente: a chave no JSON e o rótulo da coluna. */
+interface ILado {
+  chave: string;
+  rotulo: string;
+}
 
-/* ------------------------------------------------------------------- Olhos */
+const LADOS_FACE: ILado[] = [
+  { chave: "direito", rotulo: "Direito" },
+  { chave: "esquerdo", rotulo: "Esquerdo" },
+];
+const LADOS_MAO: ILado[] = [
+  { chave: "direita", rotulo: "Direita" },
+  { chave: "esquerda", rotulo: "Esquerda" },
+];
 
-function SecaoOlhos({
-  mapa,
-  achados,
+const CLASSE_ENTRADA =
+  "w-full rounded-md border border-slate-300 px-2 py-1 text-sm outline-none " +
+  "focus:border-teal-500 focus:ring-1 focus:ring-teal-500";
+
+/* ------------------------------------------------------------ Primitivas */
+
+/** Os S/N do formulário: dois botões, um deles sempre ativo. */
+function SimNao({
+  rotulo,
+  valor,
   aoMudar,
 }: {
-  mapa: IMapaRostoOlhos;
-  achados: string[];
-  aoMudar: (m: IMapaRostoOlhos) => void;
+  rotulo: string;
+  valor: boolean;
+  aoMudar: (v: boolean) => void;
+}) {
+  const botao = (ativo: boolean, cor: string) =>
+    `px-2.5 py-1 text-xs font-semibold transition ${
+      ativo ? cor : "bg-white text-slate-500 hover:bg-slate-50"
+    }`;
+  return (
+    <div
+      role="group"
+      aria-label={rotulo}
+      className="inline-flex overflow-hidden rounded-md border border-slate-300"
+    >
+      <button
+        type="button"
+        aria-pressed={valor}
+        onClick={() => aoMudar(true)}
+        className={botao(valor, "bg-red-600 text-white")}
+      >
+        S
+      </button>
+      <button
+        type="button"
+        aria-pressed={!valor}
+        onClick={() => aoMudar(false)}
+        className={`border-l border-slate-300 ${botao(!valor, "bg-teal-700 text-white")}`}
+      >
+        N
+      </button>
+    </div>
+  );
+}
+
+/** Campo numérico que aceita vazio (`null` = não medido). */
+function Numero({
+  id,
+  rotulo,
+  valor,
+  passo,
+  aoMudar,
+}: {
+  id: string;
+  rotulo: string;
+  valor: number | null;
+  passo: string;
+  aoMudar: (v: number | null) => void;
 }) {
   return (
-    <Bloco
-      titulo="Olhos"
-      descricao="Deformidade visível ou acuidade reduzida caracterizam grau 2; só a força palpebral reduzida, grau 1."
-    >
-      {(["direito", "esquerdo"] as const).map((lado) => {
-        const olho = mapa[lado];
-        const trocar = (campo: keyof typeof olho, valor: boolean | string | number) =>
-          aoMudar({ ...mapa, [lado]: { ...olho, [campo]: valor } });
-        return (
-          <div key={lado} className="sm:col-span-3 space-y-3 rounded-lg bg-slate-50 p-3">
-            <h3 className="text-sm font-semibold capitalize text-slate-700">Olho {lado}</h3>
-            {achados.map((achado) => (
-              <Marcacao
-                key={achado}
-                id={`olho-${lado}-${achado}`}
-                rotulo={rotuloANS(achado)}
-                checked={olho[achado as keyof typeof olho] === true}
-                onChange={(e) => trocar(achado as keyof typeof olho, e.target.checked)}
-              />
+    <input
+      id={id}
+      type="number"
+      min={0}
+      step={passo}
+      inputMode="decimal"
+      aria-label={rotulo}
+      value={valor ?? ""}
+      onChange={(e) => aoMudar(e.target.value === "" ? null : Number(e.target.value))}
+      className={`${CLASSE_ENTRADA} max-w-[7rem] text-center tabular-nums`}
+    />
+  );
+}
+
+/** Tabela no formato do papel: item à esquerda, uma coluna por lado. */
+function TabelaBilateral({
+  lados,
+  children,
+  item = "Item",
+}: {
+  lados: ILado[];
+  children: ReactNode;
+  item?: string;
+}) {
+  return (
+    <div className="overflow-x-auto sm:col-span-6">
+      <table className="w-full min-w-[30rem] text-sm">
+        <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+          <tr>
+            <th scope="col" className="py-2 font-medium">
+              {item}
+            </th>
+            {lados.map((l) => (
+              <th key={l.chave} scope="col" className="w-40 py-2 text-center font-medium">
+                {l.rotulo}
+              </th>
             ))}
-            <Selecao
-              id={`olho-${lado}-acuidade`}
-              rotulo="Acuidade visual"
-              value={olho.acuidade_visual}
-              onChange={(e) => trocar("acuidade_visual", e.target.value as AcuidadeVisual)}
-            >
-              {opcoes(RotuloAcuidadeVisual).map((o) => (
-                <option key={o.valor} value={o.valor}>
-                  {o.rotulo}
-                </option>
-              ))}
-            </Selecao>
-            <Selecao
-              id={`olho-${lado}-forca`}
-              rotulo="Força palpebral (orbicular)"
-              value={olho.forca_palpebral}
-              onChange={(e) => trocar("forca_palpebral", Number(e.target.value))}
-            >
-              {FORCAS.map((f) => (
-                <option key={f} value={f}>
-                  {RotuloForcaMuscular[f]}
-                </option>
-              ))}
-            </Selecao>
-          </div>
-        );
-      })}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
+function Linha({ rotulo, dica, children }: { rotulo: string; dica?: string; children: ReactNode }) {
+  return (
+    <tr>
+      <th scope="row" className="py-2 pr-3 text-left font-normal text-slate-700">
+        {rotulo}
+        {dica !== undefined && <span className="block text-xs text-slate-500">{dica}</span>}
+      </th>
+      {children}
+    </tr>
+  );
+}
+
+function Celula({ children }: { children: ReactNode }) {
+  return <td className="py-2 text-center">{children}</td>;
+}
+
+function Subtitulo({ children }: { children: ReactNode }) {
+  return (
+    <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-600 sm:col-span-6">
+      {children}
+    </h3>
+  );
+}
+
+/* ------------------------------------------------------------------ Face */
+
+function SecaoFace({
+  estrutura,
+  mapa,
+  aoMudar,
+}: {
+  estrutura: IEstruturaANS;
+  mapa: IMapaRostoOlhos;
+  aoMudar: (m: IMapaRostoOlhos) => void;
+}) {
+  const { nariz, olhos } = mapa;
+  const trocarNariz = (lado: "direito" | "esquerdo", item: string, valor: boolean) =>
+    aoMudar({ ...mapa, nariz: { ...nariz, [lado]: { ...nariz[lado], [item]: valor } } });
+  const trocarOlho = (
+    lado: "direito" | "esquerdo",
+    campo: keyof IAchadosOlho,
+    valor: IAchadosOlho[keyof IAchadosOlho],
+  ) => aoMudar({ ...mapa, olhos: { ...olhos, [lado]: { ...olhos[lado], [campo]: valor } } });
+  const lados = ["direito", "esquerdo"] as const;
+
+  const linhaSimNao = (item: IItemANS, dica?: string) => (
+    <Linha key={item.chave} rotulo={item.rotulo} dica={dica}>
+      {lados.map((lado) => (
+        <Celula key={lado}>
+          <SimNao
+            rotulo={`${item.rotulo} — olho ${lado}`}
+            valor={olhos[lado][item.chave] === true}
+            aoMudar={(v) => trocarOlho(lado, item.chave, v)}
+          />
+        </Celula>
+      ))}
+    </Linha>
+  );
+
+  return (
+    <Bloco titulo="Face">
+      <Subtitulo>Nariz</Subtitulo>
+      <AreaTexto
+        id="nariz-queixas"
+        rotulo="Queixas"
+        larguraClasse="sm:col-span-6"
+        rows={2}
+        value={nariz.queixas}
+        onChange={(e) => aoMudar({ ...mapa, nariz: { ...nariz, queixas: e.target.value } })}
+      />
+      <TabelaBilateral lados={LADOS_FACE}>
+        {estrutura.itens_nariz.map((item) => (
+          <Linha key={item.chave} rotulo={item.rotulo}>
+            {lados.map((lado) => (
+              <Celula key={lado}>
+                <SimNao
+                  rotulo={`${item.rotulo} — lado ${lado}`}
+                  valor={nariz[lado][item.chave] === true}
+                  aoMudar={(v) => trocarNariz(lado, item.chave, v)}
+                />
+              </Celula>
+            ))}
+          </Linha>
+        ))}
+      </TabelaBilateral>
+
+      <Subtitulo>Olhos</Subtitulo>
+      <AreaTexto
+        id="olhos-queixas"
+        rotulo="Queixas"
+        larguraClasse="sm:col-span-6"
+        rows={2}
+        value={olhos.queixas}
+        onChange={(e) => aoMudar({ ...mapa, olhos: { ...olhos, queixas: e.target.value } })}
+      />
+      <TabelaBilateral lados={LADOS_FACE}>
+        {estrutura.achados_olho_grau_1.map((item) => linhaSimNao(item, "grau 1"))}
+        <Linha rotulo="Fecha olhos sem força">
+          {lados.map((lado) => (
+            <Celula key={lado}>
+              <input
+                type="text"
+                aria-label={`Fecha olhos sem força — olho ${lado}`}
+                value={olhos[lado].fecha_sem_forca}
+                onChange={(e) => trocarOlho(lado, "fecha_sem_forca", e.target.value)}
+                className={CLASSE_ENTRADA}
+              />
+            </Celula>
+          ))}
+        </Linha>
+        <Linha
+          rotulo="Fecha olhos com força — fenda (mm)"
+          dica="0 = sem fenda. Qualquer fenda caracteriza lagoftalmo (grau 2)."
+        >
+          {lados.map((lado) => (
+            <Celula key={lado}>
+              <div className="flex justify-center">
+                <Numero
+                  id={`olho-${lado}-fenda`}
+                  rotulo={`Fenda em mm — olho ${lado}`}
+                  passo="0.5"
+                  valor={olhos[lado].fenda_mm}
+                  aoMudar={(v) => trocarOlho(lado, "fenda_mm", v)}
+                />
+              </div>
+            </Celula>
+          ))}
+        </Linha>
+        {estrutura.achados_olho_grau_2.map((item) => linhaSimNao(item, "grau 2"))}
+        <Linha
+          rotulo="Acuidade visual"
+          dica={`Decimal, optotipos "E" a 3 m. Abaixo de ${String(estrutura.acuidade_grau_2).replace(".", ",")} = grau 2.`}
+        >
+          {lados.map((lado) => (
+            <Celula key={lado}>
+              <div className="flex justify-center">
+                <Numero
+                  id={`olho-${lado}-acuidade`}
+                  rotulo={`Acuidade visual — olho ${lado}`}
+                  passo="0.05"
+                  valor={olhos[lado].acuidade_visual}
+                  aoMudar={(v) => trocarOlho(lado, "acuidade_visual", v)}
+                />
+              </div>
+            </Celula>
+          ))}
+        </Linha>
+      </TabelaBilateral>
     </Bloco>
   );
 }
 
-/* ------------------------------------------------------------------ Nervos */
+/* --------------------------------------------------------------- Membros */
 
-function SecaoNervos({
-  mapa,
+/** Palpação: E, D e C combináveis; nenhuma marcada é Normal (N). */
+function TabelaNervos({
+  estrutura,
   nervos,
-  aoMudar,
-}: {
-  mapa: IMapaPalpacaoNervos;
-  nervos: string[];
-  aoMudar: (m: IMapaPalpacaoNervos) => void;
-}) {
-  return (
-    <fieldset className="rounded-xl border border-slate-200 bg-white p-5">
-      <legend className="px-2 text-sm font-semibold text-slate-800">
-        Palpação de nervos
-      </legend>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[32rem] text-sm">
-          <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
-            <tr>
-              <th scope="col" className="py-2 font-medium">Nervo</th>
-              <th scope="col" className="py-2 text-center font-medium">Espessamento D</th>
-              <th scope="col" className="py-2 text-center font-medium">Dor D</th>
-              <th scope="col" className="py-2 text-center font-medium">Espessamento E</th>
-              <th scope="col" className="py-2 text-center font-medium">Dor E</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {nervos.map((nervo) => {
-              const dados = mapa[nervo];
-              if (dados === undefined) return null;
-              const trocar = (
-                lado: "direito" | "esquerdo",
-                campo: "espessamento" | "dor",
-                valor: boolean,
-              ) =>
-                aoMudar({
-                  ...mapa,
-                  [nervo]: { ...dados, [lado]: { ...dados[lado], [campo]: valor } },
-                });
-              return (
-                <tr key={nervo}>
-                  <th scope="row" className="py-2 text-left font-medium text-slate-700">
-                    {rotuloANS(nervo)}
-                  </th>
-                  {(
-                    [
-                      ["direito", "espessamento"],
-                      ["direito", "dor"],
-                      ["esquerdo", "espessamento"],
-                      ["esquerdo", "dor"],
-                    ] as const
-                  ).map(([lado, campo]) => (
-                    <td key={`${lado}-${campo}`} className="py-2 text-center">
-                      <input
-                        type="checkbox"
-                        aria-label={`${rotuloANS(nervo)} ${lado}: ${campo}`}
-                        checked={dados[lado][campo]}
-                        onChange={(e) => trocar(lado, campo, e.target.checked)}
-                        className="h-4 w-4 rounded border-slate-300 text-teal-700 focus:ring-teal-500"
-                      />
-                    </td>
-                  ))}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-2 text-xs text-slate-500">
-        D = lado direito do paciente, E = lado esquerdo. A palpação registra o achado
-        neural; ela não entra no cálculo do GIF, que se apoia em força, sensibilidade e
-        inspeção.
-      </p>
-    </fieldset>
-  );
-}
-
-/* ----------------------------------------------------------- Força motora */
-
-function SegmentoMotor({
-  titulo,
-  segmento,
-  musculos,
-  achados,
+  mapa,
   prefixo,
   aoMudar,
 }: {
-  titulo: string;
-  segmento: ISegmentoMotor;
-  musculos: string[];
-  achados: string[];
+  estrutura: IEstruturaANS;
+  nervos: IItemANS[];
+  mapa: INervosDoMembro;
   prefixo: string;
-  aoMudar: (s: ISegmentoMotor) => void;
+  aoMudar: (m: INervosDoMembro) => void;
+}) {
+  const lados = ["direito", "esquerdo"] as const;
+  return (
+    <TabelaBilateral lados={LADOS_FACE} item="Nervo">
+      {nervos.map((nervo) => {
+        const dados = mapa[nervo.chave];
+        if (dados === undefined) return null;
+        return (
+          <Linha key={nervo.chave} rotulo={nervo.rotulo}>
+            {lados.map((lado) => {
+              const marcadas = estrutura.alteracoes_nervo.filter((a) => dados[lado][a.chave]);
+              return (
+                <Celula key={lado}>
+                  <div className="flex items-center justify-center gap-1">
+                    {estrutura.alteracoes_nervo.map((alt) => {
+                      const ativo = dados[lado][alt.chave] === true;
+                      return (
+                        <button
+                          key={alt.chave}
+                          id={`${prefixo}-${nervo.chave}-${lado}-${alt.chave}`}
+                          type="button"
+                          title={alt.rotulo}
+                          aria-label={`${nervo.rotulo} ${lado}: ${alt.rotulo}`}
+                          aria-pressed={ativo}
+                          onClick={() =>
+                            aoMudar({
+                              ...mapa,
+                              [nervo.chave]: {
+                                ...dados,
+                                [lado]: { ...dados[lado], [alt.chave]: !ativo },
+                              },
+                            })
+                          }
+                          className={`h-7 w-7 rounded-md border text-xs font-bold transition ${
+                            ativo
+                              ? "border-amber-600 bg-amber-500 text-white"
+                              : "border-slate-300 bg-white text-slate-500 hover:bg-slate-50"
+                          }`}
+                        >
+                          {alt.sigla}
+                        </button>
+                      );
+                    })}
+                    <span className="ml-1 w-10 text-left text-xs font-semibold text-slate-600">
+                      {marcadas.length === 0 ? "N" : marcadas.map((a) => a.sigla).join("/")}
+                    </span>
+                  </div>
+                </Celula>
+              );
+            })}
+          </Linha>
+        );
+      })}
+    </TabelaBilateral>
+  );
+}
+
+function SecaoMembro({
+  titulo,
+  prefixo,
+  estrutura,
+  nervos,
+  mapaNervos,
+  aoMudarNervos,
+  acoes,
+  achados,
+  lados,
+  queixas,
+  aoMudarQueixas,
+  segmento,
+  aoMudarSegmento,
+}: {
+  titulo: string;
+  prefixo: string;
+  estrutura: IEstruturaANS;
+  nervos: IItemANS[];
+  mapaNervos: INervosDoMembro;
+  aoMudarNervos: (m: INervosDoMembro) => void;
+  acoes: (IItemANS & { nervo: string })[];
+  achados: IItemANS[];
+  lados: ILado[];
+  queixas: string;
+  aoMudarQueixas: (q: string) => void;
+  segmento: (lado: string) => ISegmentoMotor;
+  aoMudarSegmento: (lado: string, s: ISegmentoMotor) => void;
 }) {
   return (
-    <div className="sm:col-span-3 space-y-3 rounded-lg bg-slate-50 p-3">
-      <h3 className="text-sm font-semibold text-slate-700">{titulo}</h3>
-      {musculos.map((musculo) => (
-        <Selecao
-          key={musculo}
-          id={`${prefixo}-forca-${musculo}`}
-          rotulo={rotuloANS(musculo)}
-          value={segmento.forca[musculo] ?? 5}
-          onChange={(e) =>
-            aoMudar({
-              ...segmento,
-              forca: { ...segmento.forca, [musculo]: Number(e.target.value) },
-            })
-          }
-        >
-          {FORCAS.map((f) => (
-            <option key={f} value={f}>
-              {RotuloForcaMuscular[f]}
-            </option>
-          ))}
-        </Selecao>
-      ))}
-      <div className="space-y-1.5 border-t border-slate-200 pt-2">
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-          Inspeção — qualquer achado caracteriza grau 2
-        </p>
-        {achados.map((achado) => (
-          <Marcacao
-            key={achado}
-            id={`${prefixo}-achado-${achado}`}
-            rotulo={rotuloANS(achado)}
-            checked={segmento.achados[achado] === true}
-            onChange={(e) =>
-              aoMudar({
-                ...segmento,
-                achados: { ...segmento.achados, [achado]: e.target.checked },
-              })
-            }
-          />
+    <Bloco titulo={titulo}>
+      <AreaTexto
+        id={`${prefixo}-queixas`}
+        rotulo="Queixas"
+        larguraClasse="sm:col-span-6"
+        rows={2}
+        value={queixas}
+        onChange={(e) => aoMudarQueixas(e.target.value)}
+      />
+
+      <Subtitulo>Palpação de nervos</Subtitulo>
+      <TabelaNervos
+        estrutura={estrutura}
+        nervos={nervos}
+        mapa={mapaNervos}
+        prefixo={prefixo}
+        aoMudar={aoMudarNervos}
+      />
+      <p className="-mt-2 text-xs text-slate-500 sm:col-span-6">
+        {estrutura.alteracoes_nervo.map((a) => `${a.sigla} = ${a.rotulo}`).join(" · ")} ·
+        sem marcação = Normal (N). A palpação não entra no cálculo do GIF.
+      </p>
+
+      <Subtitulo>Avaliação da força</Subtitulo>
+      <TabelaBilateral lados={lados} item="Ação testada">
+        {acoes.map((acao) => (
+          <Linha key={acao.chave} rotulo={acao.rotulo} dica={`nervo ${acao.nervo}`}>
+            {lados.map((lado) => {
+              const s = segmento(lado.chave);
+              return (
+                <Celula key={lado.chave}>
+                  <select
+                    aria-label={`${acao.rotulo} — ${lado.rotulo}`}
+                    value={s.forca[acao.chave] ?? estrutura.forca_normal}
+                    onChange={(e) =>
+                      aoMudarSegmento(lado.chave, {
+                        ...s,
+                        forca: { ...s.forca, [acao.chave]: Number(e.target.value) },
+                      })
+                    }
+                    className={`${CLASSE_ENTRADA} bg-white`}
+                  >
+                    {estrutura.escala_forca.map((f) => (
+                      <option key={f.valor} value={f.valor}>
+                        {f.valor} — {f.rotulo}
+                      </option>
+                    ))}
+                  </select>
+                </Celula>
+              );
+            })}
+          </Linha>
         ))}
-      </div>
-    </div>
+        {achados.map((achado) => (
+          <Linha key={achado.chave} rotulo={achado.rotulo} dica="deficiência visível — grau 2">
+            {lados.map((lado) => {
+              const s = segmento(lado.chave);
+              return (
+                <Celula key={lado.chave}>
+                  <SimNao
+                    rotulo={`${achado.rotulo} — ${lado.rotulo}`}
+                    valor={s.achados[achado.chave] === true}
+                    aoMudar={(v) =>
+                      aoMudarSegmento(lado.chave, {
+                        ...s,
+                        achados: { ...s.achados, [achado.chave]: v },
+                      })
+                    }
+                  />
+                </Celula>
+              );
+            })}
+          </Linha>
+        ))}
+      </TabelaBilateral>
+    </Bloco>
   );
 }
 
 /* ------------------------------------------------------- Monofilamentos */
 
-function MalhaDePontos({
+/**
+ * Pontos e anotações de uma mão ou de um pé.
+ *
+ * Provisório: a Etapa 2 troca esta grade pelo desenho oficial, com os pontos nas
+ * posições do formulário e as anotações clicadas sobre a figura.
+ */
+function SensibilidadeLado({
   titulo,
-  pontos,
-  valores,
   prefixo,
+  estrutura,
+  pontos,
+  valor,
   aoMudar,
 }: {
   titulo: string;
-  pontos: string[];
-  valores: IPontosMonofilamento;
   prefixo: string;
-  aoMudar: (v: IPontosMonofilamento) => void;
+  estrutura: IEstruturaANS;
+  pontos: string[];
+  valor: ISensibilidadeLado;
+  aoMudar: (v: ISensibilidadeLado) => void;
 }) {
+  const rotuloDaAnotacao = (tipo: string) =>
+    estrutura.anotacoes.find((a) => a.chave === tipo) ?? {
+      chave: tipo,
+      rotulo: tipo,
+      simbolo: "?",
+      grau_2_direto: false,
+    };
+
   return (
-    <div className="sm:col-span-3 space-y-2 rounded-lg bg-slate-50 p-3">
-      <h3 className="text-sm font-semibold text-slate-700">{titulo}</h3>
+    <div className="space-y-3 rounded-lg bg-slate-50 p-3 sm:col-span-3">
+      <h4 className="text-sm font-semibold text-slate-700">{titulo}</h4>
       <div className="flex flex-wrap gap-2">
         {pontos.map((ponto) => {
-          const valor = valores[ponto] ?? Monofilamento.VERDE;
+          const cor = valor.pontos[ponto] ?? null;
+          const marca = cor === null ? null : MarcacaoDoMonofilamento[cor];
           return (
             <div key={ponto} className="w-20">
               <label
                 htmlFor={`${prefixo}-${ponto}`}
-                className="block text-center text-xs font-medium text-slate-600"
+                className="flex items-center justify-center gap-1 text-xs font-medium text-slate-600"
               >
+                <IndicadorPonto marca={marca} />
                 {ponto}
               </label>
               <select
                 id={`${prefixo}-${ponto}`}
-                value={valor}
+                value={cor ?? ""}
                 onChange={(e) =>
-                  aoMudar({ ...valores, [ponto]: e.target.value as Monofilamento })
+                  aoMudar({
+                    ...valor,
+                    pontos: {
+                      ...valor.pontos,
+                      [ponto]: e.target.value === "" ? null : (e.target.value as Monofilamento),
+                    },
+                  })
                 }
-                title={RotuloMonofilamento[valor]}
-                style={{ backgroundColor: CorDoMonofilamento[valor] }}
-                className="mt-0.5 w-full cursor-pointer rounded border border-slate-300 px-1 py-1 text-center text-xs font-semibold text-white outline-none focus:ring-2 focus:ring-slate-800"
+                className="mt-0.5 w-full cursor-pointer rounded border border-slate-300 bg-white px-1 py-1 text-center text-xs outline-none focus:ring-2 focus:ring-teal-500"
               >
-                {Object.keys(CorDoMonofilamento).map((cor) => (
-                  <option key={cor} value={cor} className="bg-white text-slate-900">
-                    {cor}
+                <option value="">—</option>
+                {estrutura.monofilamentos.map((m) => (
+                  <option key={m.chave} value={m.chave}>
+                    {NomeDoMonofilamento[m.chave]}
                   </option>
                 ))}
               </select>
@@ -310,7 +584,82 @@ function MalhaDePontos({
           );
         })}
       </div>
+
+      <div className="border-t border-slate-200 pt-2">
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Anotações</p>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {estrutura.anotacoes.map((a) => (
+            <button
+              key={a.chave}
+              type="button"
+              onClick={() => aoMudar({ ...valor, anotacoes: [...valor.anotacoes, { tipo: a.chave }] })}
+              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 transition hover:bg-slate-100"
+            >
+              + {a.simbolo} {a.rotulo}
+            </button>
+          ))}
+        </div>
+        {valor.anotacoes.length > 0 && (
+          <ul className="mt-2 flex flex-wrap gap-1">
+            {valor.anotacoes.map((anotacao, i) => {
+              const a = rotuloDaAnotacao(anotacao.tipo);
+              return (
+                <li key={`${anotacao.tipo}-${i}`}>
+                  <button
+                    type="button"
+                    title="Remover anotação"
+                    onClick={() =>
+                      aoMudar({ ...valor, anotacoes: valor.anotacoes.filter((_, j) => j !== i) })
+                    }
+                    className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 transition hover:bg-amber-200"
+                  >
+                    {a.simbolo} {a.rotulo} ✕
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </div>
+  );
+}
+
+/** Pequeno círculo com a marcação oficial do filamento; vazio tracejado = não testado. */
+function IndicadorPonto({
+  marca,
+}: {
+  marca: (typeof MarcacaoDoMonofilamento)[Monofilamento] | null;
+}) {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+      {marca === null ? (
+        <circle cx="6" cy="6" r="5" fill="none" stroke="#94a3b8" strokeDasharray="2 2" />
+      ) : marca.forma === "preenchido" ? (
+        <circle cx="6" cy="6" r="5" fill={marca.cor} />
+      ) : marca.forma === "contorno" ? (
+        <circle cx="6" cy="6" r="4.5" fill="none" stroke={marca.cor} strokeWidth="1.5" />
+      ) : (
+        <path d="M2 2l8 8M10 2l-8 8" stroke={marca.cor} strokeWidth="2" />
+      )}
+    </svg>
+  );
+}
+
+function LegendaMonofilamentos({ estrutura }: { estrutura: IEstruturaANS }) {
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 sm:col-span-6">
+      {estrutura.monofilamentos.map((m) => (
+        <li key={m.chave} className="flex items-center gap-1">
+          <IndicadorPonto marca={MarcacaoDoMonofilamento[m.chave]} />
+          {NomeDoMonofilamento[m.chave]} ({m.rotulo})
+        </li>
+      ))}
+      <li className="flex items-center gap-1">
+        <IndicadorPonto marca={null} />
+        não testado
+      </li>
+    </ul>
   );
 }
 
@@ -341,6 +690,7 @@ function FormularioANS({
     mapa_sensibilidade_monofilamentos:
       avaliacao?.mapa_sensibilidade_monofilamentos ??
       branco.mapa_sensibilidade_monofilamentos,
+    observacoes: avaliacao?.observacoes ?? "",
   });
 
   const salvar = useMutation({
@@ -361,8 +711,11 @@ function FormularioANS({
     },
   });
 
+  const nervos = ficha.mapa_palpacao_nervos;
   const motor = ficha.mapa_forca_motora;
   const sens = ficha.mapa_sensibilidade_monofilamentos;
+  const mudarNervos = (membro: keyof IMapaPalpacaoNervos, m: INervosDoMembro) =>
+    setFicha({ ...ficha, mapa_palpacao_nervos: { ...nervos, [membro]: m } });
 
   return (
     <form
@@ -372,17 +725,12 @@ function FormularioANS({
       }}
       className="space-y-5"
     >
-      <PainelGIF
-        olhos={avaliacao?.grau_incapacidade_olhos ?? null}
-        maos={avaliacao?.grau_incapacidade_maos ?? null}
-        pes={avaliacao?.grau_incapacidade_pes ?? null}
-        maior={avaliacao?.grau_incapacidade_maior ?? null}
-      />
+      <PainelGIF avaliacao={avaliacao} />
 
-      <Bloco titulo="Momento da avaliação">
+      <Bloco titulo="Avaliação">
         <Selecao
           id="momento_avaliacao"
-          rotulo="Marco do acompanhamento"
+          rotulo="Momento do acompanhamento"
           larguraClasse="sm:col-span-3"
           value={ficha.momento_avaliacao}
           onChange={(e) =>
@@ -395,143 +743,124 @@ function FormularioANS({
             </option>
           ))}
         </Selecao>
+        <div className="text-sm sm:col-span-3">
+          <p className="font-medium text-slate-700">Data e profissional</p>
+          <p className="mt-2 text-slate-600">
+            {avaliacao === null
+              ? "Registrados automaticamente ao salvar."
+              : `${formatarData(avaliacao.data_hora_avaliacao_neurologica.slice(0, 10))} · ${
+                  avaliacao.profissional_nome ?? "profissional não registrado"
+                }`}
+          </p>
+        </div>
       </Bloco>
 
-      <SecaoOlhos
+      <SecaoFace
+        estrutura={estrutura}
         mapa={ficha.mapa_rosto_olhos}
-        achados={estrutura.achados_olho}
         aoMudar={(m) => setFicha({ ...ficha, mapa_rosto_olhos: m })}
       />
 
-      <SecaoNervos
-        mapa={ficha.mapa_palpacao_nervos}
-        nervos={estrutura.nervos}
-        aoMudar={(m) => setFicha({ ...ficha, mapa_palpacao_nervos: m })}
+      <SecaoMembro
+        titulo="Membros superiores"
+        prefixo="mmss"
+        estrutura={estrutura}
+        nervos={estrutura.nervos_membros_superiores}
+        mapaNervos={nervos.membros_superiores}
+        aoMudarNervos={(m) => mudarNervos("membros_superiores", m)}
+        acoes={estrutura.acoes_mao}
+        achados={estrutura.achados_mao}
+        lados={LADOS_MAO}
+        queixas={motor.maos.queixas}
+        aoMudarQueixas={(q) =>
+          setFicha({ ...ficha, mapa_forca_motora: { ...motor, maos: { ...motor.maos, queixas: q } } })
+        }
+        segmento={(lado) => motor.maos[lado as "direita" | "esquerda"]}
+        aoMudarSegmento={(lado, s) =>
+          setFicha({ ...ficha, mapa_forca_motora: { ...motor, maos: { ...motor.maos, [lado]: s } } })
+        }
       />
 
-      <Bloco titulo="Força motora e inspeção — mãos">
-        <SegmentoMotor
-          titulo="Mão direita"
-          prefixo="mao-d"
-          segmento={motor.maos.direita}
-          musculos={estrutura.musculos_mao}
-          achados={estrutura.achados_mao}
-          aoMudar={(s) =>
-            setFicha({
-              ...ficha,
-              mapa_forca_motora: { ...motor, maos: { ...motor.maos, direita: s } },
-            })
-          }
-        />
-        <SegmentoMotor
-          titulo="Mão esquerda"
-          prefixo="mao-e"
-          segmento={motor.maos.esquerda}
-          musculos={estrutura.musculos_mao}
-          achados={estrutura.achados_mao}
-          aoMudar={(s) =>
-            setFicha({
-              ...ficha,
-              mapa_forca_motora: { ...motor, maos: { ...motor.maos, esquerda: s } },
-            })
-          }
-        />
-      </Bloco>
-
-      <Bloco titulo="Força motora e inspeção — pés">
-        <SegmentoMotor
-          titulo="Pé direito"
-          prefixo="pe-d"
-          segmento={motor.pes.direito}
-          musculos={estrutura.musculos_pe}
-          achados={estrutura.achados_pe}
-          aoMudar={(s) =>
-            setFicha({
-              ...ficha,
-              mapa_forca_motora: { ...motor, pes: { ...motor.pes, direito: s } },
-            })
-          }
-        />
-        <SegmentoMotor
-          titulo="Pé esquerdo"
-          prefixo="pe-e"
-          segmento={motor.pes.esquerdo}
-          musculos={estrutura.musculos_pe}
-          achados={estrutura.achados_pe}
-          aoMudar={(s) =>
-            setFicha({
-              ...ficha,
-              mapa_forca_motora: { ...motor, pes: { ...motor.pes, esquerdo: s } },
-            })
-          }
-        />
-      </Bloco>
+      <SecaoMembro
+        titulo="Membros inferiores"
+        prefixo="mmii"
+        estrutura={estrutura}
+        nervos={estrutura.nervos_membros_inferiores}
+        mapaNervos={nervos.membros_inferiores}
+        aoMudarNervos={(m) => mudarNervos("membros_inferiores", m)}
+        acoes={estrutura.acoes_pe}
+        achados={estrutura.achados_pe}
+        lados={LADOS_FACE}
+        queixas={motor.pes.queixas}
+        aoMudarQueixas={(q) =>
+          setFicha({ ...ficha, mapa_forca_motora: { ...motor, pes: { ...motor.pes, queixas: q } } })
+        }
+        segmento={(lado) => motor.pes[lado as "direito" | "esquerdo"]}
+        aoMudarSegmento={(lado, s) =>
+          setFicha({ ...ficha, mapa_forca_motora: { ...motor, pes: { ...motor.pes, [lado]: s } } })
+        }
+      />
 
       <Bloco
-        titulo="Sensibilidade por monofilamentos"
-        descricao={`Registre o filamento mais leve que o paciente sentiu em cada ponto. Na mão, o normal vai até ${estrutura.limiar_normal_mao.toLowerCase()}; no pé, até ${estrutura.limiar_normal_pe.toLowerCase()}.`}
+        titulo="Inspeção e avaliação sensitiva"
+        descricao={`Registre o filamento mais leve que o paciente sentiu em cada ponto. Quem sente o ${NomeDoMonofilamento[estrutura.limiar_normal].toLowerCase()} (2 g) tem sensibilidade preservada. Garra e reabsorção são grau 2; lesão trófica ou traumática só é grau 2 quando aquela mão ou pé não sente o 2 g em algum ponto.`}
       >
-        <MalhaDePontos
-          titulo="Mão direita"
-          prefixo="sens-mao-d"
-          pontos={estrutura.pontos_mao}
-          valores={sens.maos.direita}
-          aoMudar={(v) =>
-            setFicha({
-              ...ficha,
-              mapa_sensibilidade_monofilamentos: {
-                ...sens,
-                maos: { ...sens.maos, direita: v },
-              },
-            })
-          }
-        />
-        <MalhaDePontos
-          titulo="Mão esquerda"
-          prefixo="sens-mao-e"
-          pontos={estrutura.pontos_mao}
-          valores={sens.maos.esquerda}
-          aoMudar={(v) =>
-            setFicha({
-              ...ficha,
-              mapa_sensibilidade_monofilamentos: {
-                ...sens,
-                maos: { ...sens.maos, esquerda: v },
-              },
-            })
-          }
-        />
-        <MalhaDePontos
-          titulo="Pé direito"
-          prefixo="sens-pe-d"
-          pontos={estrutura.pontos_pe}
-          valores={sens.pes.direito}
-          aoMudar={(v) =>
-            setFicha({
-              ...ficha,
-              mapa_sensibilidade_monofilamentos: {
-                ...sens,
-                pes: { ...sens.pes, direito: v },
-              },
-            })
-          }
-        />
-        <MalhaDePontos
-          titulo="Pé esquerdo"
-          prefixo="sens-pe-e"
-          pontos={estrutura.pontos_pe}
-          valores={sens.pes.esquerdo}
-          aoMudar={(v) =>
-            setFicha({
-              ...ficha,
-              mapa_sensibilidade_monofilamentos: {
-                ...sens,
-                pes: { ...sens.pes, esquerdo: v },
-              },
-            })
-          }
+        <LegendaMonofilamentos estrutura={estrutura} />
+        {LADOS_MAO.map((lado) => (
+          <SensibilidadeLado
+            key={`mao-${lado.chave}`}
+            titulo={`Mão ${lado.rotulo.toLowerCase()}`}
+            prefixo={`sens-mao-${lado.chave}`}
+            estrutura={estrutura}
+            pontos={estrutura.pontos_mao}
+            valor={sens.maos[lado.chave as "direita" | "esquerda"]}
+            aoMudar={(v) =>
+              setFicha({
+                ...ficha,
+                mapa_sensibilidade_monofilamentos: {
+                  ...sens,
+                  maos: { ...sens.maos, [lado.chave]: v },
+                },
+              })
+            }
+          />
+        ))}
+        {LADOS_FACE.map((lado) => (
+          <SensibilidadeLado
+            key={`pe-${lado.chave}`}
+            titulo={`Pé ${lado.rotulo.toLowerCase()}`}
+            prefixo={`sens-pe-${lado.chave}`}
+            estrutura={estrutura}
+            pontos={estrutura.pontos_pe}
+            valor={sens.pes[lado.chave as "direito" | "esquerdo"]}
+            aoMudar={(v) =>
+              setFicha({
+                ...ficha,
+                mapa_sensibilidade_monofilamentos: {
+                  ...sens,
+                  pes: { ...sens.pes, [lado.chave]: v },
+                },
+              })
+            }
+          />
+        ))}
+      </Bloco>
+
+      <Bloco titulo="Observações importantes">
+        <AreaTexto
+          id="observacoes"
+          rotulo="Observações"
+          larguraClasse="sm:col-span-6"
+          value={ficha.observacoes}
+          onChange={(e) => setFicha({ ...ficha, observacoes: e.target.value })}
         />
       </Bloco>
+
+      {salvar.isError && (
+        <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
+          {salvar.error.message}
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <button

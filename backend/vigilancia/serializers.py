@@ -175,6 +175,9 @@ class AvaliacaoNeurologicaSerializer(SerializerNormalizado[AvaliacaoNeurologica]
     JSON aninhados, exatamente como estão gravados em JSONB."""
 
     pessoa_nome = serializers.CharField(source="pessoa.nome_completo", read_only=True)
+    profissional_nome = serializers.CharField(
+        source="profissional_responsavel.username", read_only=True
+    )
 
     class Meta:
         model = AvaliacaoNeurologica
@@ -186,12 +189,22 @@ class AvaliacaoNeurologicaSerializer(SerializerNormalizado[AvaliacaoNeurologica]
             "grau_incapacidade_maos",
             "grau_incapacidade_pes",
             "grau_incapacidade_maior",
+            "grau_incapacidade_olho_direito",
+            "grau_incapacidade_olho_esquerdo",
+            "grau_incapacidade_mao_direita",
+            "grau_incapacidade_mao_esquerda",
+            "grau_incapacidade_pe_direito",
+            "grau_incapacidade_pe_esquerdo",
+            "soma_graus_incapacidade",
             "mapa_rosto_olhos",
             "mapa_palpacao_nervos",
             "mapa_forca_motora",
             "mapa_sensibilidade_monofilamentos",
+            "observacoes",
             "pessoa",
             "pessoa_nome",
+            "profissional_responsavel",
+            "profissional_nome",
         )
         # Derivados dos mapas em AvaliacaoNeurologica.save(); enviar pela API seria
         # abrir caminho para o grau divergir dos achados.
@@ -200,6 +213,13 @@ class AvaliacaoNeurologicaSerializer(SerializerNormalizado[AvaliacaoNeurologica]
             "grau_incapacidade_maos",
             "grau_incapacidade_pes",
             "grau_incapacidade_maior",
+            "grau_incapacidade_olho_direito",
+            "grau_incapacidade_olho_esquerdo",
+            "grau_incapacidade_mao_direita",
+            "grau_incapacidade_mao_esquerda",
+            "grau_incapacidade_pe_direito",
+            "grau_incapacidade_pe_esquerdo",
+            "soma_graus_incapacidade",
         )
 
 

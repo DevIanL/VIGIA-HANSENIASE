@@ -494,7 +494,7 @@ class Lesao(ModeloNormalizado):
         return f"{self.get_tipo_lesao_display()} em {self.regiao_anatomica}"
 
 
-class AvaliacaoNeurologica(models.Model):
+class AvaliacaoNeurologica(ModeloNormalizado):
     """Avaliação Neurológica Simplificada (ANS).
 
     Os quatro mapas usam JSONB (ADR 02) porque a ficha é uma matriz bilateral
@@ -503,8 +503,8 @@ class AvaliacaoNeurologica(models.Model):
 
     Os graus de incapacidade ficam nulos até serem calculados: `NULL` significa
     "não avaliado", enquanto `0` é a afirmação clínica de que não há incapacidade.
-    O cálculo automático do GIF entra na Tarefa 4.4, após validação do algoritmo
-    do Ministério da Saúde com a equipe.
+    Todos os graus — por lado, por segmento, o maior e a soma — são derivados dos
+    mapas no `save()`, pelo formulário oficial descrito em `.context/05-ANS.md`.
     """
 
     class MomentoAvaliacao(models.TextChoices):
@@ -538,10 +538,34 @@ class AvaliacaoNeurologica(models.Model):
     grau_incapacidade_maior = models.PositiveSmallIntegerField(
         "GIF maior", null=True, blank=True, validators=(MaxValueValidator(2),)
     )
+    # Grau por lado, como na tabela de resultados do formulário: D(a) E(b) olhos,
+    # D(c) E(d) mãos, D(e) E(f) pés — e a soma a+b+c+d+e+f.
+    grau_incapacidade_olho_direito = models.PositiveSmallIntegerField(
+        "GIF olho direito", null=True, blank=True, validators=(MaxValueValidator(2),)
+    )
+    grau_incapacidade_olho_esquerdo = models.PositiveSmallIntegerField(
+        "GIF olho esquerdo", null=True, blank=True, validators=(MaxValueValidator(2),)
+    )
+    grau_incapacidade_mao_direita = models.PositiveSmallIntegerField(
+        "GIF mão direita", null=True, blank=True, validators=(MaxValueValidator(2),)
+    )
+    grau_incapacidade_mao_esquerda = models.PositiveSmallIntegerField(
+        "GIF mão esquerda", null=True, blank=True, validators=(MaxValueValidator(2),)
+    )
+    grau_incapacidade_pe_direito = models.PositiveSmallIntegerField(
+        "GIF pé direito", null=True, blank=True, validators=(MaxValueValidator(2),)
+    )
+    grau_incapacidade_pe_esquerdo = models.PositiveSmallIntegerField(
+        "GIF pé esquerdo", null=True, blank=True, validators=(MaxValueValidator(2),)
+    )
+    soma_graus_incapacidade = models.PositiveSmallIntegerField(
+        "soma dos graus (a+b+c+d+e+f)",
+        null=True,
+        blank=True,
+        validators=(MaxValueValidator(12),),
+    )
 
-    # --- Mapas estruturados (JSONB) ---
-    # A lista oficial de nervos e de pontos de monofilamento ainda depende de
-    # validação com a equipe, por isso o schema interno segue livre por enquanto.
+    # --- Mapas estruturados (JSONB) — formato em `vigilancia/ans.py` ---
     mapa_rosto_olhos = models.JSONField("mapa do rosto e olhos", default=dict, blank=True)
     mapa_palpacao_nervos = models.JSONField("mapa de palpação dos nervos", default=dict, blank=True)
     mapa_forca_motora = models.JSONField("mapa de força motora", default=dict, blank=True)
@@ -556,6 +580,18 @@ class AvaliacaoNeurologica(models.Model):
         db_column="id_pessoa",
         verbose_name="paciente avaliado",
     )
+    # Assinatura e carimbo do formulário: quem examinou.
+    profissional_responsavel = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="avaliacoes_neurologicas",
+        null=True,
+        blank=True,
+        verbose_name="profissional responsável",
+    )
+    observacoes = models.TextField("observações importantes", blank=True)
+
+    NORMALIZACAO = {"observacoes": normalizar_texto_livre}
 
     class Meta:
         db_table = "avaliacao_neurologica"
@@ -571,6 +607,18 @@ class AvaliacaoNeurologica(models.Model):
                     & models.Q(grau_incapacidade_maior__lte=2)
                 ),
                 name="ans_grau_incapacidade_entre_0_e_2",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(grau_incapacidade_olho_direito__lte=2)
+                    & models.Q(grau_incapacidade_olho_esquerdo__lte=2)
+                    & models.Q(grau_incapacidade_mao_direita__lte=2)
+                    & models.Q(grau_incapacidade_mao_esquerda__lte=2)
+                    & models.Q(grau_incapacidade_pe_direito__lte=2)
+                    & models.Q(grau_incapacidade_pe_esquerdo__lte=2)
+                    & models.Q(soma_graus_incapacidade__lte=12)
+                ),
+                name="ans_grau_por_lado_e_soma_validos",
             ),
         )
 
@@ -590,17 +638,23 @@ class AvaliacaoNeurologica(models.Model):
             self.mapa_forca_motora,
             self.mapa_sensibilidade_monofilamentos,
         )
-        self.grau_incapacidade_olhos = graus.olhos
-        self.grau_incapacidade_maos = graus.maos
-        self.grau_incapacidade_pes = graus.pes
-        self.grau_incapacidade_maior = graus.maior
+        derivados = {
+            "grau_incapacidade_olhos": graus.olhos,
+            "grau_incapacidade_maos": graus.maos,
+            "grau_incapacidade_pes": graus.pes,
+            "grau_incapacidade_maior": graus.maior,
+            "grau_incapacidade_olho_direito": graus.olho_direito,
+            "grau_incapacidade_olho_esquerdo": graus.olho_esquerdo,
+            "grau_incapacidade_mao_direita": graus.mao_direita,
+            "grau_incapacidade_mao_esquerda": graus.mao_esquerda,
+            "grau_incapacidade_pe_direito": graus.pe_direito,
+            "grau_incapacidade_pe_esquerdo": graus.pe_esquerdo,
+            "soma_graus_incapacidade": graus.soma,
+        }
+        for campo, valor in derivados.items():
+            setattr(self, campo, valor)
         if "update_fields" in kwargs and kwargs["update_fields"] is not None:
-            kwargs["update_fields"] = set(kwargs["update_fields"]) | {
-                "grau_incapacidade_olhos",
-                "grau_incapacidade_maos",
-                "grau_incapacidade_pes",
-                "grau_incapacidade_maior",
-            }
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | set(derivados)
         super().save(*args, **kwargs)
 
 

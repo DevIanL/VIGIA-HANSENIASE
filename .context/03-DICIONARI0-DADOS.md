@@ -97,10 +97,14 @@ Registro da Avaliação Neurológica Simplificada (ANS). Utiliza campos estrutur
 - **grau_incapacidade_maos** [INTEGER]: Grau de Incapacidade (0, 1 ou 2)[cite: 8].
 - **grau_incapacidade_pes** [INTEGER]: Grau de Incapacidade (0, 1 ou 2)[cite: 8].
 - **grau_incapacidade_maior** [INTEGER]: O maior grau computado entre olhos, mãos e pés[cite: 8].
-- **mapa_rosto_olhos** [JSONB]: Estrutura aninhada bilateral da face[cite: 8].
-- **mapa_palpacao_nervos** [JSONB]: Estrutura aninhada de nervos (Ulnar, Radial, etc.)[cite: 8].
-- **mapa_forca_motora** [JSONB]: Graus de força muscular (0 a 5)[cite: 8].
-- **mapa_sensibilidade_monofilamentos** [JSONB]: Mapeamento de cores nas mãos e pés[cite: 8].
+- **grau_incapacidade_olho_direito / _olho_esquerdo / _mao_direita / _mao_esquerda / _pe_direito / _pe_esquerdo** [INTEGER]: Grau por lado (0, 1 ou 2) — as colunas a–f da tabela de resultados do formulário (reforma da ANS, `.context/05-ANS.md`).
+- **soma_graus_incapacidade** [INTEGER]: Soma a+b+c+d+e+f (0 a 12); nula se algum lado não foi avaliado.
+- **mapa_rosto_olhos** [JSONB]: Estrutura aninhada bilateral da face: nariz e olhos, com queixas[cite: 8].
+- **mapa_palpacao_nervos** [JSONB]: Nervos por membro (superiores: Radial, Ulnar, Mediano; inferiores: Fibular, Tibial), com Espessado/Dor/Choque por lado[cite: 8].
+- **mapa_forca_motora** [JSONB]: Força (0 a 5) por ação testada, deficiências visíveis e queixas de mãos e pés[cite: 8].
+- **mapa_sensibilidade_monofilamentos** [JSONB]: Cor do monofilamento por ponto e anotações (garras, reabsorção, lesões) nas mãos e pés[cite: 8].
+- **observacoes** [TEXT]: Observações importantes do formulário.
+- **profissional_responsavel** [FK]: Usuário que examinou — a assinatura/carimbo da ficha.
 - **id_pessoa** [FK]: Chave estrangeira referenciando a Pessoa[cite: 8].
 
 ---

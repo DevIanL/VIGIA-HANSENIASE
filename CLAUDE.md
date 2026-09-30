@@ -248,28 +248,34 @@ Estas não podem ser simplificadas, adiadas nem "otimizadas" em nenhuma sessão.
 
 ## Protocolo clínico confirmado com a equipe
 
-**Cálculo do GIF (padrão do Ministério da Saúde).** Cada segmento recebe 0, 1 ou 2; avaliam-se
-os dois lados e fica o pior. `grau_incapacidade_maior` é o maior entre os três segmentos. O
-campo é **calculado e somente leitura** — o profissional marca os achados, nunca o grau.
+**O formulário é o oficial do MS, descrito em `.context/05-ANS.md`.** Face (nariz e olhos),
+membros superiores, membros inferiores e resultados, sempre com Direito e Esquerdo lado a lado.
+
+**Cálculo do GIF.** Cada **lado** recebe 0, 1 ou 2; o segmento fica com o pior dos dois lados,
+`grau_incapacidade_maior` é o maior entre os três segmentos e `soma_graus_incapacidade` é
+a+b+c+d+e+f (nula se algum lado não foi avaliado). Tudo **calculado e somente leitura** — o
+profissional marca os achados, nunca o grau.
 
 | Segmento | Grau 1 | Grau 2 |
 |---|---|---|
-| Olhos | força reduzida das pálpebras, sem deformidade visível | lagoftalmo, ectrópio, triquíase, opacidade corneana central, acuidade < 0,1 |
-| Mãos | sensibilidade palmar diminuída ou ausente | garra, reabsorção, mão caída, lesão trófica ou traumática |
-| Pés | sensibilidade plantar diminuída ou ausente | garra, reabsorção, pé caído, contratura do tornozelo, lesão trófica |
+| Olhos | diminuição da sensibilidade da córnea ou da força das pálpebras | triquíase, ectrópio, opacidade corneana, **fenda > 0 mm** (lagoftalmo — não há marcação própria), acuidade < 0,1 |
+| Mãos | força < 5 em alguma ação, ou algum ponto que **não sente o violeta (2 g)** | mão caída, atrofia, garra (móvel/rígida), reabsorção; lesão trófica/traumática **só se aquela mão tiver algum ponto que não sente o 2 g** |
+| Pés | idem, plantar | pé caído, atrofia, garra, reabsorção; lesão com a mesma regra da mão |
 
-**Onde isso vive.** `vigilancia/ans.py` define a estrutura dos quatro mapas JSONB **e**
-calcula o GIF. O grau é derivado no `save()` de `AvaliacaoNeurologica` e os quatro campos são
+Força só na escala 0–5 (a F/D/P do papel não é oferecida). A palpação (E/D/C combináveis,
+nenhuma = N) e o nariz são registro clínico e não entram no grau.
+
+**Onde isso vive.** `vigilancia/ans.py` define a estrutura dos quatro mapas JSONB, os rótulos
+**e** calcula o GIF. Os graus são derivados no `save()` de `AvaliacaoNeurologica` e são
 `read_only` no serializer — a API recusa um grau enviado pelo cliente e regrava o calculado.
-O formulário do frontend é montado a partir de `GET /api/ans/estrutura/`, servido pelo mesmo
-módulo: tela e cálculo não podem divergir porque não são duas listas.
+O formulário do frontend é montado a partir de `GET /api/ans/estrutura/` (`ans.estrutura()`),
+servido pelo mesmo módulo: tela e cálculo não podem divergir porque não são duas listas.
+O profissional logado é gravado como `profissional_responsavel` (a assinatura da ficha).
 
-**Nervos palpados (do minimundo):** Radial, Ulnar, Mediano, Tibial e Fibular — bilateral.
-
-**Monofilamentos (Semmes-Weinstein, malha do formulário oficial):** 11 pontos por mão
-(territórios ulnar, mediano e radial na região palmar) e 7 pontos por pé (território tibial
-posterior, região plantar). Escala de cores: verde 0,05 g · azul 0,2 g · violeta 2 g ·
-vermelho 4 g · laranja 10 g · rosa 300 g · preto (não sente nenhum filamento).
+**Monofilamentos (Semmes-Weinstein):** verde 0,05 g · azul 0,2 g · violeta 2 g · vermelho
+4 g (preenchem com a cor) · laranja 10 g (X vermelho) · rosa 300 g (círculo vermelho vazio) ·
+preto (não sentiu 300 g). Ponto `null` = não testado. A malha de pontos ainda é provisória
+(11 por mão, 7 por pé) até o desenho oficial das mãos e pés entrar na tela.
 
 ---
 
@@ -279,7 +285,6 @@ Anotadas para não serem inventadas. Perguntar quando a tarefa correspondente ch
 
 | Pendência | Onde importa |
 |---|---|
-| Limiar de normalidade dos monofilamentos — adotei **verde** para a mão e **azul** para o pé (`LIMIAR_NORMAL_MAO` / `LIMIAR_NORMAL_PE` em `ans.py`). É o único ponto que a tabela de critérios do MS não fixa numericamente | cálculo do GIF |
 | Esquema terapêutico: PQT-U (esquema único atual) ou PQT clássico PB/MB, e a lista de tipos de cartela. `tasks.DOSES_PREVISTAS` conta PQT-U como 6 doses mesmo no MB, que dura 12 — por isso a simulação só usa PQT-U em PB | Tarefas 1.4 e 4.6, motor de alertas |
 | Validade da validação de planejamento familiar — adotei **mês-calendário** (`mes_referencia` normalizado para o dia 1). As datas do exame e da aplicação ficam gravadas, então migrar para 30 dias corridos é só trocar a consulta | Tarefa 4.6 |
 | Contato só pode ser diagnosticado após 12 meses de monitoramento? Levantado pelo usuário; **hoje não há bloqueio** — sintoma leva a `SUSPEITO` a qualquer momento. Confirmar com a equipe antes de travar a ficha SINAN | árvore de contatos |

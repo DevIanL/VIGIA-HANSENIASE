@@ -1,14 +1,16 @@
 """Avaliação Neurológica Simplificada (ANS) e cálculo do Grau de Incapacidade Física.
 
-Este módulo define a estrutura dos quatro mapas JSONB de `AvaliacaoNeurologica` e
-deriva deles o GIF, pelos critérios do Ministério da Saúde confirmados com a equipe.
+Este módulo espelha o formulário oficial do Ministério da Saúde descrito em
+`.context/05-ANS.md`: define a estrutura dos quatro mapas JSONB de
+`AvaliacaoNeurologica`, publica essa estrutura (com os rótulos) para a tela montar o
+formulário, e deriva dos mapas o GIF por lado, por segmento, o maior e a soma.
 
 **Por que o GIF é calculado e não digitado.** O grau é a variável que sai daqui para
 a notificação e para os indicadores do serviço. Se fosse um campo livre, um mapa
 cheio de achados poderia conviver com um grau 0 digitado por engano, e ninguém
 perceberia a divergência. Calculando, os dois nunca se separam.
 
-**`None` não é zero.** Segmento sem nenhum dado registrado devolve `None`
+**`None` não é zero.** Lado sem nenhum dado registrado devolve `None`
 ("não avaliado"). Zero é a afirmação clínica de que não há incapacidade — afirmá-la
 sobre uma ficha em branco seria produzir um falso negativo.
 """
@@ -18,77 +20,130 @@ from __future__ import annotations
 from typing import Any, Final, NamedTuple
 
 # --------------------------------------------------------------------------
-# Estrutura dos mapas
+# Estrutura do formulário
 # --------------------------------------------------------------------------
 
-#: Nervos palpados, conforme o minimundo. Cada um é avaliado dos dois lados.
-NERVOS: Final = ("radial", "ulnar", "mediano", "tibial", "fibular")
+#: Lados, na grafia de cada segmento (mão é feminino).
+LADOS_FACE: Final = ("direito", "esquerdo")
+LADOS_MAO: Final = ("direita", "esquerda")
+LADOS_PE: Final = ("direito", "esquerdo")
 
-#: Músculos testados na escala de força de 0 a 5.
-MUSCULOS_MAO: Final = ("abdutor_minimo", "abdutor_polegar", "extensores_punho")
-MUSCULOS_PE: Final = ("tibial_anterior", "extensor_halux")
-
-#: Malha de monofilamentos do formulário oficial.
-PONTOS_MAO: Final = tuple(f"p{i}" for i in range(1, 12))  # 11 pontos
-PONTOS_PE: Final = tuple(f"p{i}" for i in range(1, 8))  # 7 pontos
-
-#: Escala Semmes-Weinstein, do mais leve ao mais pesado.
-MONOFILAMENTOS: Final = (
-    "VERDE",  # 0,05 g — sensibilidade normal
-    "AZUL",  # 0,2 g  — sensibilidade diminuída
-    "VIOLETA",  # 2 g    — sensibilidade protetora diminuída
-    "VERMELHO",  # 4 g    — perda da sensibilidade protetora
-    "LARANJA",  # 10 g   — perda de proteção e discriminação
-    "ROSA",  # 300 g  — perda de toda sensibilidade
-    "PRETO",  # não sente nenhum filamento
+#: Nariz — registro clínico, não entra no GIF.
+ITENS_NARIZ: Final = (
+    ("ressecamento", "Ressecamento"),
+    ("ferida", "Ferida"),
+    ("perfuracao_septo", "Perfuração de septo"),
 )
 
-#: Filamento mais pesado ainda considerado normal em cada segmento.
-#:
-#: A mão discrimina toque mais fino que o pé, então o limiar é diferente: na mão,
-#: sentir apenas o azul já indica diminuição; no pé, o azul ainda é normal.
-#: **Confirmar com a equipe** — é o único ponto que a tabela de critérios do MS não
-#: fixa numericamente.
-LIMIAR_NORMAL_MAO: Final = "VERDE"
-LIMIAR_NORMAL_PE: Final = "AZUL"
-
-#: Achados de inspeção que caracterizam grau 2 em cada segmento.
-ACHADOS_GRAU_2_MAO: Final = (
-    "garra",
-    "reabsorcao",
-    "mao_caida",
-    "lesao_trofica",
-    "lesao_traumatica",
-)
-ACHADOS_GRAU_2_PE: Final = (
-    "garra",
-    "reabsorcao",
-    "pe_caido",
-    "contratura_tornozelo",
-    "lesao_trofica",
-    "lesao_traumatica",
-)
-ACHADOS_GRAU_2_OLHO: Final = (
-    "lagoftalmo",
-    "ectropio",
-    "triquiase",
-    "opacidade_corneana_central",
+#: Achados do olho que, sem deformidade visível, caracterizam grau 1.
+ACHADOS_OLHO_GRAU_1: Final = (
+    ("diminuicao_sensibilidade_cornea", "Diminuição da sensibilidade da córnea"),
+    ("diminuicao_forca_palpebras", "Diminuição da força muscular das pálpebras superiores"),
 )
 
-#: Acuidade visual que, por si só, caracteriza grau 2.
-ACUIDADE_GRAU_2: Final = frozenset({"MENOR_0_1", "NAO_CONTA_DEDOS"})
+#: Deformidades visíveis do olho — grau 2. O lagoftalmo não tem marcação própria:
+#: é derivado da fenda ao fechar os olhos com força (`fenda_mm > 0`).
+ACHADOS_OLHO_GRAU_2: Final = (
+    ("triquiase", "Triquíase"),
+    ("ectropio", "Ectrópio"),
+    ("opacidade_corneana", "Opacidade corneana"),
+)
 
-#: Força muscular máxima. Abaixo disso há déficit.
+#: Acuidade visual (decimal, optotipos "E" a 3 m) abaixo da qual há grau 2.
+ACUIDADE_GRAU_2: Final = 0.1
+
+#: Nervos palpados, por membro. Cada um é avaliado dos dois lados.
+NERVOS_MEMBROS_SUPERIORES: Final = (
+    ("radial", "Radial"),
+    ("ulnar", "Ulnar"),
+    ("mediano", "Mediano"),
+)
+NERVOS_MEMBROS_INFERIORES: Final = (("fibular", "Fibular"), ("tibial", "Tibial"))
+
+#: Legenda da palpação. Combináveis; nenhuma marcada = Normal (N).
+ALTERACOES_NERVO: Final = (
+    ("espessado", "E", "Espessado"),
+    ("dor", "D", "Dor"),
+    ("choque", "C", "Choque"),
+)
+
+#: Ações testadas na força motora: chave, rótulo do formulário, nervo.
+ACOES_MAO: Final = (
+    ("extensao_punho", "Elevar o punho / extensão do punho", "radial"),
+    ("abducao_quinto_dedo", "Abrir o dedo mínimo / abdução do 5º dedo", "ulnar"),
+    ("abducao_polegar", "Elevar o polegar / abdução do polegar", "mediano"),
+)
+ACOES_PE: Final = (
+    ("extensao_halux", "Elevar o hálux / extensão do hálux", "fibular"),
+    ("dorsiflexao_pe", "Elevar o pé / dorsiflexão do pé", "fibular"),
+)
+
+#: Escala de força do formulário. Abaixo de `FORCA_NORMAL` há déficit (grau 1).
+ESCALA_FORCA: Final = (
+    (5, "Forte"),
+    (4, "Resistência parcial"),
+    (3, "Movimento completo"),
+    (2, "Movimento parcial"),
+    (1, "Contração"),
+    (0, "Paralisado"),
+)
 FORCA_NORMAL: Final = 5
+
+#: Deficiências visíveis sem símbolo no desenho — grau 2.
+ACHADOS_MAO: Final = (("mao_caida", "Mão caída"), ("atrofia_muscular", "Atrofia muscular"))
+ACHADOS_PE: Final = (("pe_caido", "Pé caído"), ("atrofia_muscular", "Atrofia muscular"))
+
+#: Malha de monofilamentos. Provisória: a Etapa 2 fixa os pontos pelo desenho oficial.
+PONTOS_MAO: Final = tuple(f"p{i}" for i in range(1, 12))
+PONTOS_PE: Final = tuple(f"p{i}" for i in range(1, 8))
+
+#: Escala Semmes-Weinstein, do mais leve ao mais pesado. A ordem define "pior".
+MONOFILAMENTOS: Final = (
+    ("VERDE", "0,05 g"),
+    ("AZUL", "0,2 g"),
+    ("VIOLETA", "2 g"),
+    ("VERMELHO", "4 g"),
+    ("LARANJA", "10 g"),
+    ("ROSA", "300 g"),
+    ("PRETO", "Não sentiu 300 g"),
+)
+_ORDEM_MONOFILAMENTO: Final = {cor: i for i, (cor, _) in enumerate(MONOFILAMENTOS)}
+
+#: Filamento mais pesado ainda considerado normal, nas mãos e nos pés: quem sente o
+#: 2 g tem sensibilidade preservada (legenda oficial do grau 0).
+LIMIAR_NORMAL: Final = "VIOLETA"
+
+#: Símbolos anotados sobre o desenho da mão ou do pé: chave, símbolo, rótulo.
+ANOTACOES: Final = (
+    ("GARRA_MOVEL", "M", "Garra móvel"),
+    ("GARRA_RIGIDA", "R", "Garra rígida"),
+    ("REABSORCAO", "△", "Reabsorção"),
+    ("LESAO_TROFICA", "✱", "Lesão trófica"),
+    ("LESAO_TRAUMATICA", "✕", "Lesão traumática"),
+)
+#: Deficiências visíveis que dão grau 2 por si.
+ANOTACOES_GRAU_2: Final = frozenset({"GARRA_MOVEL", "GARRA_RIGIDA", "REABSORCAO"})
+#: Lesões: só contam em área com sensibilidade alterada (não sente o 2 g). Como o
+#: ponto do desenho não é o mesmo lugar da lesão, a regra olha a mão/pé inteiro.
+ANOTACOES_LESAO: Final = frozenset({"LESAO_TROFICA", "LESAO_TRAUMATICA"})
 
 
 class GrausIncapacidade(NamedTuple):
-    """Resultado do cálculo. `None` em um segmento significa "não avaliado"."""
+    """Resultado do cálculo. `None` significa "não avaliado"."""
 
+    olho_direito: int | None
+    olho_esquerdo: int | None
+    mao_direita: int | None
+    mao_esquerda: int | None
+    pe_direito: int | None
+    pe_esquerdo: int | None
     olhos: int | None
     maos: int | None
     pes: int | None
     maior: int | None
+    #: Soma dos seis lados (a+b+c+d+e+f), de 0 a 12. `None` se algum lado não foi
+    #: avaliado: uma soma parcial pareceria uma incapacidade menor do que a real.
+    soma: int | None
 
 
 # --------------------------------------------------------------------------
@@ -108,62 +163,82 @@ def _dicionario(origem: Any, chave: str) -> dict[str, Any]:
     return valor if isinstance(valor, dict) else {}
 
 
-def _sensibilidade_alterada(pontos: dict[str, Any], limiar: str) -> bool:
-    """Indica se algum ponto exigiu filamento mais pesado que o limiar normal."""
-    corte = MONOFILAMENTOS.index(limiar)
+def _lista(origem: dict[str, Any], chave: str) -> list[Any]:
+    valor = origem.get(chave)
+    return valor if isinstance(valor, list) else []
+
+
+def _numero(valor: Any) -> float | None:
+    """Número de verdade. `True` é `int` em Python, mas não é uma medida."""
+    if isinstance(valor, bool) or not isinstance(valor, int | float):
+        return None
+    return float(valor)
+
+
+def _algum(origem: dict[str, Any], itens: tuple[tuple[str, ...], ...]) -> bool:
+    """Algum dos itens marcado? Só o booleano `True` marca — `"sim"` não conta."""
+    return any(origem.get(item[0]) is True for item in itens)
+
+
+def _sensibilidade_alterada(pontos: dict[str, Any]) -> bool:
+    """Algum ponto exigiu filamento mais pesado que o 2 g (não sente o violeta)."""
+    corte = _ORDEM_MONOFILAMENTO[LIMIAR_NORMAL]
     return any(
-        isinstance(valor, str) and valor in MONOFILAMENTOS
-        and MONOFILAMENTOS.index(valor) > corte
+        isinstance(valor, str) and _ORDEM_MONOFILAMENTO.get(valor, -1) > corte
         for valor in pontos.values()
     )
 
 
 def _forca_reduzida(forcas: dict[str, Any]) -> bool:
-    return any(isinstance(v, int) and v < FORCA_NORMAL for v in forcas.values())
-
-
-def _algum_achado(achados: dict[str, Any], nomes: tuple[str, ...]) -> bool:
-    return any(achados.get(nome) is True for nome in nomes)
+    return any(
+        (n := _numero(valor)) is not None and n < FORCA_NORMAL for valor in forcas.values()
+    )
 
 
 # --------------------------------------------------------------------------
-# Grau por segmento
+# Grau por lado
 # --------------------------------------------------------------------------
 
 
 def _grau_de_um_olho(olho: dict[str, Any]) -> int | None:
     if not olho:
         return None
-    if _algum_achado(olho, ACHADOS_GRAU_2_OLHO):
+    fenda = _numero(olho.get("fenda_mm"))
+    acuidade = _numero(olho.get("acuidade_visual"))
+    if (
+        _algum(olho, ACHADOS_OLHO_GRAU_2)
+        or (fenda is not None and fenda > 0)  # lagoftalmo
+        or (acuidade is not None and acuidade < ACUIDADE_GRAU_2)
+    ):
         return 2
-    if olho.get("acuidade_visual") in ACUIDADE_GRAU_2:
-        return 2
-    forca = olho.get("forca_palpebral")
-    if isinstance(forca, int) and forca < FORCA_NORMAL:
+    if _algum(olho, ACHADOS_OLHO_GRAU_1):
         return 1
     return 0
 
 
-def _grau_de_uma_mao(
-    forca: dict[str, Any], achados: dict[str, Any], pontos: dict[str, Any]
+def _grau_de_um_membro(
+    motor: dict[str, Any],
+    sensibilidade: dict[str, Any],
+    achados_grau_2: tuple[tuple[str, str], ...],
 ) -> int | None:
-    if not forca and not achados and not pontos:
+    """Grau de uma mão ou de um pé."""
+    forca = _dicionario(motor, "forca")
+    achados = _dicionario(motor, "achados")
+    pontos = _dicionario(sensibilidade, "pontos")
+    tipos = {
+        a.get("tipo") for a in _lista(sensibilidade, "anotacoes") if isinstance(a, dict)
+    }
+    if not forca and not achados and not pontos and not tipos:
         return None
-    if _algum_achado(achados, ACHADOS_GRAU_2_MAO):
-        return 2
-    if _forca_reduzida(forca) or _sensibilidade_alterada(pontos, LIMIAR_NORMAL_MAO):
-        return 1
-    return 0
 
-
-def _grau_de_um_pe(
-    forca: dict[str, Any], achados: dict[str, Any], pontos: dict[str, Any]
-) -> int | None:
-    if not forca and not achados and not pontos:
-        return None
-    if _algum_achado(achados, ACHADOS_GRAU_2_PE):
+    sensibilidade_alterada = _sensibilidade_alterada(pontos)
+    if (
+        _algum(achados, achados_grau_2)
+        or tipos & ANOTACOES_GRAU_2
+        or (sensibilidade_alterada and tipos & ANOTACOES_LESAO)
+    ):
         return 2
-    if _forca_reduzida(forca) or _sensibilidade_alterada(pontos, LIMIAR_NORMAL_PE):
+    if _forca_reduzida(forca) or sensibilidade_alterada:
         return 1
     return 0
 
@@ -186,83 +261,134 @@ def calcular_gif(
 ) -> GrausIncapacidade:
     """Deriva o GIF dos mapas da ANS.
 
-    Cada segmento é avaliado dos dois lados e fica com o pior; o grau final é o
-    maior entre olhos, mãos e pés.
+    Cada lado recebe 0, 1 ou 2; o segmento fica com o pior dos dois lados e o grau
+    final é o maior entre olhos, mãos e pés.
     """
-    olhos = _pior(
-        [
-            _grau_de_um_olho(_dicionario(mapa_rosto_olhos, lado))
-            for lado in ("direito", "esquerdo")
-        ]
+    olhos = _dicionario(mapa_rosto_olhos, "olhos")
+    olho_d, olho_e = (_grau_de_um_olho(_dicionario(olhos, lado)) for lado in LADOS_FACE)
+
+    motor_maos = _dicionario(mapa_forca_motora, "maos")
+    sens_maos = _dicionario(mapa_sensibilidade_monofilamentos, "maos")
+    mao_d, mao_e = (
+        _grau_de_um_membro(
+            _dicionario(motor_maos, lado), _dicionario(sens_maos, lado), ACHADOS_MAO
+        )
+        for lado in LADOS_MAO
     )
 
-    maos_forca = _dicionario(mapa_forca_motora, "maos")
-    maos_sens = _dicionario(mapa_sensibilidade_monofilamentos, "maos")
-    maos = _pior(
-        [
-            _grau_de_uma_mao(
-                _dicionario(_dicionario(maos_forca, lado), "forca"),
-                _dicionario(_dicionario(maos_forca, lado), "achados"),
-                _dicionario(maos_sens, lado),
-            )
-            for lado in ("direita", "esquerda")
-        ]
+    motor_pes = _dicionario(mapa_forca_motora, "pes")
+    sens_pes = _dicionario(mapa_sensibilidade_monofilamentos, "pes")
+    pe_d, pe_e = (
+        _grau_de_um_membro(
+            _dicionario(motor_pes, lado), _dicionario(sens_pes, lado), ACHADOS_PE
+        )
+        for lado in LADOS_PE
     )
 
-    pes_forca = _dicionario(mapa_forca_motora, "pes")
-    pes_sens = _dicionario(mapa_sensibilidade_monofilamentos, "pes")
-    pes = _pior(
-        [
-            _grau_de_um_pe(
-                _dicionario(_dicionario(pes_forca, lado), "forca"),
-                _dicionario(_dicionario(pes_forca, lado), "achados"),
-                _dicionario(pes_sens, lado),
-            )
-            for lado in ("direito", "esquerdo")
-        ]
+    lados = [olho_d, olho_e, mao_d, mao_e, pe_d, pe_e]
+    olhos_g, maos_g, pes_g = _pior([olho_d, olho_e]), _pior([mao_d, mao_e]), _pior([pe_d, pe_e])
+    soma = None if any(g is None for g in lados) else sum(g for g in lados if g is not None)
+    return GrausIncapacidade(
+        olho_d,
+        olho_e,
+        mao_d,
+        mao_e,
+        pe_d,
+        pe_e,
+        olhos_g,
+        maos_g,
+        pes_g,
+        _pior([olhos_g, maos_g, pes_g]),
+        soma,
     )
 
-    return GrausIncapacidade(olhos, maos, pes, _pior([olhos, maos, pes]))
+
+# --------------------------------------------------------------------------
+# Contrato com a tela
+# --------------------------------------------------------------------------
 
 
 def ficha_em_branco() -> dict[str, Any]:
-    """Estrutura completa da ANS com todos os campos zerados.
+    """Estrutura completa da ANS, sem nenhum achado.
 
     Serve de contrato: o frontend monta o formulário a partir do mesmo desenho que o
-    cálculo espera encontrar, em vez de as duas pontas combinarem por acaso.
+    cálculo espera encontrar, em vez de as duas pontas combinarem por acaso. Força
+    vem como normal (5) e cada ponto de monofilamento como `None` (não testado).
     """
-    olho = {
-        **dict.fromkeys(ACHADOS_GRAU_2_OLHO, False),
-        "acuidade_visual": "NORMAL",
-        "forca_palpebral": FORCA_NORMAL,
+    nariz = dict.fromkeys((c for c, _ in ITENS_NARIZ), False)
+    olho: dict[str, Any] = {
+        **dict.fromkeys((c for c, _ in ACHADOS_OLHO_GRAU_1), False),
+        **dict.fromkeys((c for c, _ in ACHADOS_OLHO_GRAU_2), False),
+        "fecha_sem_forca": "",
+        "fenda_mm": None,
+        "acuidade_visual": None,
     }
+    sem_alteracao = dict.fromkeys((c for c, _, _ in ALTERACOES_NERVO), False)
+
+    def nervos(lista: tuple[tuple[str, str], ...]) -> dict[str, Any]:
+        return {n: {lado: dict(sem_alteracao) for lado in LADOS_FACE} for n, _ in lista}
+
+    def motor(
+        acoes: tuple[tuple[str, str, str], ...], achados: tuple[tuple[str, str], ...]
+    ) -> dict[str, Any]:
+        return {
+            "forca": dict.fromkeys((c for c, _, _ in acoes), FORCA_NORMAL),
+            "achados": dict.fromkeys((c for c, _ in achados), False),
+        }
+
+    def sensibilidade(pontos: tuple[str, ...]) -> dict[str, Any]:
+        return {"pontos": dict.fromkeys(pontos), "anotacoes": []}
+
     return {
-        "mapa_rosto_olhos": {"direito": dict(olho), "esquerdo": dict(olho)},
+        "mapa_rosto_olhos": {
+            "nariz": {"queixas": "", **{lado: dict(nariz) for lado in LADOS_FACE}},
+            "olhos": {"queixas": "", **{lado: dict(olho) for lado in LADOS_FACE}},
+        },
         "mapa_palpacao_nervos": {
-            nervo: {
-                lado: {"espessamento": False, "dor": False}
-                for lado in ("direito", "esquerdo")
-            }
-            for nervo in NERVOS
+            "membros_superiores": nervos(NERVOS_MEMBROS_SUPERIORES),
+            "membros_inferiores": nervos(NERVOS_MEMBROS_INFERIORES),
         },
         "mapa_forca_motora": {
-            "maos": {
-                lado: {
-                    "forca": dict.fromkeys(MUSCULOS_MAO, FORCA_NORMAL),
-                    "achados": dict.fromkeys(ACHADOS_GRAU_2_MAO, False),
-                }
-                for lado in ("direita", "esquerda")
-            },
-            "pes": {
-                lado: {
-                    "forca": dict.fromkeys(MUSCULOS_PE, FORCA_NORMAL),
-                    "achados": dict.fromkeys(ACHADOS_GRAU_2_PE, False),
-                }
-                for lado in ("direito", "esquerdo")
-            },
+            "maos": {"queixas": "", **{lado: motor(ACOES_MAO, ACHADOS_MAO) for lado in LADOS_MAO}},
+            "pes": {"queixas": "", **{lado: motor(ACOES_PE, ACHADOS_PE) for lado in LADOS_PE}},
         },
         "mapa_sensibilidade_monofilamentos": {
-            "maos": {lado: dict.fromkeys(PONTOS_MAO, "VERDE") for lado in ("direita", "esquerda")},
-            "pes": {lado: dict.fromkeys(PONTOS_PE, "VERDE") for lado in ("direito", "esquerdo")},
+            "maos": {lado: sensibilidade(PONTOS_MAO) for lado in LADOS_MAO},
+            "pes": {lado: sensibilidade(PONTOS_PE) for lado in LADOS_PE},
         },
+    }
+
+
+def _itens(lista: tuple[tuple[str, str], ...]) -> list[dict[str, str]]:
+    return [{"chave": chave, "rotulo": rotulo} for chave, rotulo in lista]
+
+
+def estrutura() -> dict[str, Any]:
+    """Desenho do formulário, com rótulos, publicado em `GET /api/ans/estrutura/`."""
+    return {
+        "itens_nariz": _itens(ITENS_NARIZ),
+        "achados_olho_grau_1": _itens(ACHADOS_OLHO_GRAU_1),
+        "achados_olho_grau_2": _itens(ACHADOS_OLHO_GRAU_2),
+        "acuidade_grau_2": ACUIDADE_GRAU_2,
+        "nervos_membros_superiores": _itens(NERVOS_MEMBROS_SUPERIORES),
+        "nervos_membros_inferiores": _itens(NERVOS_MEMBROS_INFERIORES),
+        "alteracoes_nervo": [
+            {"chave": chave, "sigla": sigla, "rotulo": rotulo}
+            for chave, sigla, rotulo in ALTERACOES_NERVO
+        ],
+        "acoes_mao": [{"chave": c, "rotulo": r, "nervo": n} for c, r, n in ACOES_MAO],
+        "acoes_pe": [{"chave": c, "rotulo": r, "nervo": n} for c, r, n in ACOES_PE],
+        "escala_forca": [{"valor": v, "rotulo": r} for v, r in ESCALA_FORCA],
+        "forca_normal": FORCA_NORMAL,
+        "achados_mao": _itens(ACHADOS_MAO),
+        "achados_pe": _itens(ACHADOS_PE),
+        "pontos_mao": list(PONTOS_MAO),
+        "pontos_pe": list(PONTOS_PE),
+        "monofilamentos": [{"chave": c, "rotulo": r} for c, r in MONOFILAMENTOS],
+        "limiar_normal": LIMIAR_NORMAL,
+        "anotacoes": [
+            {"chave": c, "simbolo": s, "rotulo": r, "grau_2_direto": c in ANOTACOES_GRAU_2}
+            for c, s, r in ANOTACOES
+        ],
+        "ficha_em_branco": ficha_em_branco(),
     }
