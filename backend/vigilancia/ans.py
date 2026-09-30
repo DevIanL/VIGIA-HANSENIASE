@@ -169,6 +169,86 @@ ANOTACOES_GRAU_2: Final = frozenset({"GARRA_MOVEL", "GARRA_RIGIDA", "REABSORCAO"
 ANOTACOES_LESAO: Final = frozenset({"LESAO_TROFICA", "LESAO_TRAUMATICA"})
 
 
+#: Legenda oficial do formulário (seção 7 de `.context/05-ANS.md`), publicada para a
+#: tela exibir. É texto de consulta: quem decide o grau é `calcular_gif`.
+CRITERIOS_GIF: Final = (
+    {
+        "grau": 0,
+        "olhos": (
+            "Força muscular das pálpebras preservada: oclui com força, com pregas "
+            "palpebrais simétricas e grande resistência à abertura forçada pelo examinador. "
+            "E sensibilidade da córnea preservada. E acuidade visual ≥ 0,1 (tabela "
+            "logarítmica) ou conta dedos a 6 metros."
+        ),
+        "maos": (
+            "Força muscular das mãos preservada. E sensibilidade palmar preservada: "
+            "sente o monofilamento 2 g (violeta)."
+        ),
+        "pes": (
+            "Força muscular dos pés preservada. E sensibilidade plantar preservada: "
+            "sente o monofilamento 2 g (violeta)."
+        ),
+    },
+    {
+        "grau": 1,
+        "olhos": (
+            "Diminuição da força muscular das pálpebras sem deficiências visíveis: "
+            "resistência mínima à abertura forçada. E/OU diminuição ou perda da "
+            "sensibilidade da córnea: resposta demorada ou ausente ao toque do fio dental, "
+            "ou diminuição/ausência do piscar."
+        ),
+        "maos": (
+            "Diminuição da força muscular da(s) mão(s) sem deficiências visíveis. E/OU "
+            "alteração da sensibilidade palmar: não sente o monofilamento 2 g (violeta)."
+        ),
+        "pes": (
+            "Diminuição da força muscular do(s) pé(s) sem deficiências visíveis. E/OU "
+            "alteração da sensibilidade plantar: não sente o monofilamento 2 g (violeta)."
+        ),
+    },
+    {
+        "grau": 2,
+        "olhos": (
+            "Deficiência(s) visível(eis) causada(s) pela hanseníase: lagoftalmo, ectrópio, "
+            "triquíase, opacidade corneana. E/OU acuidade visual < 0,1 (tabela "
+            "logarítmica) ou não conta dedos a 6 metros, excluídas outras causas."
+        ),
+        "maos": (
+            "Deficiência(s) visível(eis) causada(s) pela hanseníase: garras, reabsorção, "
+            "atrofia muscular, mão caída, lesões tróficas*, lesões traumáticas*."
+        ),
+        "pes": (
+            "Deficiência(s) visível(eis) causada(s) pela hanseníase: garras, reabsorção, "
+            "atrofia muscular, pé caído, lesões tróficas*, lesões traumáticas*."
+        ),
+    },
+)
+NOTAS_GIF: Final = (
+    "O círculo fora da palma da mão indica a avaliação da região dorsal entre o polegar "
+    "e o indicador, inervada pelo radial.",
+    "O círculo fora da planta do pé indica a avaliação da região dorsal entre o hálux e "
+    "o 2º artelho, inervada pelo fibular.",
+    "Atenção: as deficiências de grau 1 e/ou 2 só são atribuídas à hanseníase quando "
+    "excluídas outras causas.",
+    "* Lesões: considerar lesões em áreas com alteração de sensibilidade (não sente 2 g).",
+)
+
+
+def comparar_soma(atual: int | None, anterior: int | None) -> str | None:
+    """Evolução da soma a+b+c+d+e+f em relação à avaliação anterior.
+
+    `None` quando falta uma das somas: comparar com uma soma incompleta diria
+    "melhorou" só porque um lado deixou de ser avaliado.
+    """
+    if atual is None or anterior is None:
+        return None
+    if atual > anterior:
+        return "PIOROU"
+    if atual < anterior:
+        return "MELHOROU"
+    return "IGUAL"
+
+
 class GrausIncapacidade(NamedTuple):
     """Resultado do cálculo. `None` significa "não avaliado"."""
 
@@ -431,5 +511,6 @@ def estrutura() -> dict[str, Any]:
             {"chave": c, "simbolo": s, "rotulo": r, "grau_2_direto": c in ANOTACOES_GRAU_2}
             for c, s, r in ANOTACOES
         ],
+        "criterios_gif": {"graus": list(CRITERIOS_GIF), "notas": list(NOTAS_GIF)},
         "ficha_em_branco": ficha_em_branco(),
     }

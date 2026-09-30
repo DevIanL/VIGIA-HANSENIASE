@@ -19,6 +19,7 @@ from django.db import models
 from rest_framework import serializers
 
 from vigilancia import normalizacao
+from vigilancia.ans import comparar_soma
 from vigilancia.models import (
     AcompanhamentoPosAlta,
     AtendimentoMultidisciplinar,
@@ -178,6 +179,12 @@ class AvaliacaoNeurologicaSerializer(SerializerNormalizado[AvaliacaoNeurologica]
     profissional_nome = serializers.CharField(
         source="profissional_responsavel.username", read_only=True
     )
+    # PIOROU / MELHOROU / IGUAL em relação à ANS anterior; a soma anterior vem anotada
+    # pelo ViewSet. Fora dele (ex.: resposta de um POST) a comparação fica nula.
+    evolucao_soma = serializers.SerializerMethodField()
+
+    def get_evolucao_soma(self, obj: AvaliacaoNeurologica) -> str | None:
+        return comparar_soma(obj.soma_graus_incapacidade, getattr(obj, "soma_anterior", None))
 
     class Meta:
         model = AvaliacaoNeurologica
@@ -196,6 +203,7 @@ class AvaliacaoNeurologicaSerializer(SerializerNormalizado[AvaliacaoNeurologica]
             "grau_incapacidade_pe_direito",
             "grau_incapacidade_pe_esquerdo",
             "soma_graus_incapacidade",
+            "evolucao_soma",
             "mapa_rosto_olhos",
             "mapa_palpacao_nervos",
             "mapa_forca_motora",

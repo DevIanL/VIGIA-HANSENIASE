@@ -24,7 +24,9 @@ import {
   listarAvaliacoesNeurologicas,
   obterEstruturaANS,
 } from "../../api/recursos";
+import { CriteriosGIF, DicaCriterio } from "../../componentes/ans/CriteriosGIF";
 import { LegendaSensitiva, MapaSensitivo } from "../../componentes/ans/MapaSensitivo";
+import { TabelaResultadosANS } from "../../componentes/ans/TabelaResultadosANS";
 import { AreaTexto, Bloco, Selecao } from "../../componentes/campos";
 import { EstadoVazio } from "../../componentes/EstadoVazio";
 import { PainelGIF } from "../../componentes/PainelGIF";
@@ -263,7 +265,10 @@ function SecaoFace({
         ))}
       </TabelaBilateral>
 
-      <Subtitulo>Olhos</Subtitulo>
+      <Subtitulo>
+        Olhos
+        <DicaCriterio estrutura={estrutura} segmento="olhos" />
+      </Subtitulo>
       <AreaTexto
         id="olhos-queixas"
         rotulo="Queixas"
@@ -415,9 +420,12 @@ function SecaoMembro({
   aoMudarQueixas,
   segmento,
   aoMudarSegmento,
+  criterio,
 }: {
   titulo: string;
   prefixo: string;
+  /** Segmento da legenda do GIF mostrada na dica da força. */
+  criterio: "maos" | "pes";
   estrutura: IEstruturaANS;
   nervos: IItemANS[];
   mapaNervos: INervosDoMembro;
@@ -454,7 +462,10 @@ function SecaoMembro({
         sem marcação = Normal (N). A palpação não entra no cálculo do GIF.
       </p>
 
-      <Subtitulo>Avaliação da força</Subtitulo>
+      <Subtitulo>
+        Avaliação da força
+        <DicaCriterio estrutura={estrutura} segmento={criterio} />
+      </Subtitulo>
       <TabelaBilateral lados={lados} item="Ação testada">
         {acoes.map((acao) => (
           <Linha key={acao.chave} rotulo={acao.rotulo} dica={`nervo ${acao.nervo}`}>
@@ -573,6 +584,7 @@ function FormularioANS({
       className="space-y-5"
     >
       <PainelGIF avaliacao={avaliacao} />
+      <CriteriosGIF estrutura={estrutura} />
 
       <Bloco titulo="Avaliação">
         <Selecao
@@ -611,6 +623,7 @@ function FormularioANS({
       <SecaoMembro
         titulo="Membros superiores"
         prefixo="mmss"
+        criterio="maos"
         estrutura={estrutura}
         nervos={estrutura.nervos_membros_superiores}
         mapaNervos={nervos.membros_superiores}
@@ -631,6 +644,7 @@ function FormularioANS({
       <SecaoMembro
         titulo="Membros inferiores"
         prefixo="mmii"
+        criterio="pes"
         estrutura={estrutura}
         nervos={estrutura.nervos_membros_inferiores}
         mapaNervos={nervos.membros_inferiores}
@@ -759,29 +773,21 @@ export function AbaNeurologica() {
 
   return (
     <div className="space-y-5">
+      {lista.length > 0 && (
+        <TabelaResultadosANS
+          avaliacoes={lista}
+          aberta={criandoNova ? null : (atual?.id_avaliacao_neurologica ?? null)}
+          aoAbrir={(id) => {
+            setCriandoNova(false);
+            setEscolhida(id);
+          }}
+        />
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex flex-wrap gap-1">
-          {lista.map((a) => (
-            <button
-              key={a.id_avaliacao_neurologica}
-              type="button"
-              onClick={() => {
-                setCriandoNova(false);
-                setEscolhida(a.id_avaliacao_neurologica);
-              }}
-              className={`rounded-md border px-3 py-1.5 text-sm font-medium transition ${
-                !criandoNova && a.id_avaliacao_neurologica === atual?.id_avaliacao_neurologica
-                  ? "border-teal-700 bg-teal-50 text-teal-800"
-                  : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              {formatarData(a.data_hora_avaliacao_neurologica.slice(0, 10))}
-              <span className="ml-1.5 text-xs text-slate-500">
-                GIF {a.grau_incapacidade_maior ?? "—"}
-              </span>
-            </button>
-          ))}
-        </div>
+        {criandoNova && (
+          <span className="text-sm font-medium text-slate-700">Nova avaliação em preenchimento</span>
+        )}
         <button
           type="button"
           onClick={() => {

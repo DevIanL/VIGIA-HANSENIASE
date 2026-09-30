@@ -13,23 +13,13 @@
  */
 
 import type { GrauIncapacidade, IAvaliacaoNeurologica } from "../types";
-
-const ESTILOS: Record<"0" | "1" | "2" | "vazio", { caixa: string; texto: string }> = {
-  "0": { caixa: "border-teal-200 bg-teal-50", texto: "text-teal-900" },
-  "1": { caixa: "border-amber-200 bg-amber-50", texto: "text-amber-900" },
-  "2": { caixa: "border-red-200 bg-red-50", texto: "text-red-900" },
-  vazio: { caixa: "border-slate-200 bg-slate-50", texto: "text-slate-500" },
-};
+import { estiloDoGrau as estilo } from "./estiloGrau";
 
 const DESCRICOES: Record<0 | 1 | 2, string> = {
   0: "sem incapacidade",
   1: "sensibilidade ou força reduzida",
   2: "deficiência visível",
 };
-
-function estilo(valor: GrauIncapacidade) {
-  return ESTILOS[valor === null ? "vazio" : (String(valor) as "0" | "1" | "2")];
-}
 
 function Lado({ letra, rotulo, valor }: { letra: string; rotulo: string; valor: GrauIncapacidade }) {
   const e = estilo(valor);

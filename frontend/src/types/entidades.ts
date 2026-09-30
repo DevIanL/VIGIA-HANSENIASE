@@ -176,6 +176,11 @@ export interface IEstruturaANS {
   monofilamentos: { chave: Monofilamento; rotulo: string }[];
   limiar_normal: Monofilamento;
   anotacoes: (IItemANS & { simbolo: string; grau_2_direto: boolean })[];
+  /** Legenda oficial do GIF, para consulta. Quem decide o grau é o backend. */
+  criterios_gif: {
+    graus: { grau: 0 | 1 | 2; olhos: string; maos: string; pes: string }[];
+    notas: string[];
+  };
   ficha_em_branco: {
     mapa_rosto_olhos: IMapaRostoOlhos;
     mapa_palpacao_nervos: IMapaPalpacaoNervos;
@@ -293,6 +298,8 @@ export interface IAvaliacaoNeurologica {
   readonly grau_incapacidade_pe_esquerdo: GrauIncapacidade;
   /** a+b+c+d+e+f, de 0 a 12. `null` se algum lado não foi avaliado. */
   readonly soma_graus_incapacidade: number | null;
+  /** Soma comparada com a ANS anterior do paciente. `null` sem as duas somas. */
+  readonly evolucao_soma: "PIOROU" | "MELHOROU" | "IGUAL" | null;
   mapa_rosto_olhos: IMapaRostoOlhos;
   mapa_palpacao_nervos: IMapaPalpacaoNervos;
   mapa_forca_motora: IMapaForcaMotora;
@@ -649,6 +656,7 @@ export type PayloadAvaliacaoNeurologica = Omit<
   | "grau_incapacidade_pe_direito"
   | "grau_incapacidade_pe_esquerdo"
   | "soma_graus_incapacidade"
+  | "evolucao_soma"
 >;
 
 /* --------------------------------- Fichas multidisciplinares (espelham o backend) */

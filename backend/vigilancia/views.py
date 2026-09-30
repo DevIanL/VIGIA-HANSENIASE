@@ -20,6 +20,7 @@ from datetime import date, timedelta
 
 from django.contrib.auth import authenticate, login, logout
 from django.db import transaction
+from django.db.models import OuterRef, QuerySet, Subquery
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -168,11 +169,26 @@ class LesaoViewSet(viewsets.ModelViewSet[Lesao]):
 class AvaliacaoNeurologicaViewSet(viewsets.ModelViewSet[AvaliacaoNeurologica]):
     """Avaliação Neurológica Simplificada (ANS) e os graus de incapacidade."""
 
-    queryset = AvaliacaoNeurologica.objects.select_related("pessoa", "profissional_responsavel")
+    # O router deriva o basename daqui; a consulta de verdade está em get_queryset.
+    queryset = AvaliacaoNeurologica.objects.all()
     serializer_class = AvaliacaoNeurologicaSerializer
     filterset_fields = ("pessoa", "momento_avaliacao", "grau_incapacidade_maior")
     search_fields = ("pessoa__nome_completo__unaccent",)
     ordering_fields = ("data_hora_avaliacao_neurologica", "grau_incapacidade_maior")
+
+    def get_queryset(self) -> QuerySet[AvaliacaoNeurologica]:
+        """Traz junto a soma da ANS anterior do mesmo paciente, para a evolução.
+
+        Um subquery por linha no próprio SELECT: a listagem continua sendo uma
+        consulta só, em vez de uma a mais para cada avaliação.
+        """
+        anterior = AvaliacaoNeurologica.objects.filter(
+            pessoa=OuterRef("pessoa"),
+            data_hora_avaliacao_neurologica__lt=OuterRef("data_hora_avaliacao_neurologica"),
+        ).order_by("-data_hora_avaliacao_neurologica")
+        return AvaliacaoNeurologica.objects.select_related(
+            "pessoa", "profissional_responsavel"
+        ).annotate(soma_anterior=Subquery(anterior.values("soma_graus_incapacidade")[:1]))
 
     def perform_create(self, serializer: BaseSerializer[AvaliacaoNeurologica]) -> None:
         """Carimba quem examinou, quando o cliente não informa — é a assinatura da ANS."""

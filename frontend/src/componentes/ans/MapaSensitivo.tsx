@@ -27,6 +27,7 @@ import {
   type ISensibilidadeLado,
   type Monofilamento,
 } from "../../types";
+import { DicaCriterio } from "./CriteriosGIF";
 
 type Segmento = "mao" | "pe";
 
@@ -526,7 +527,10 @@ export function MapaSensitivo({
 
   return (
     <div className="space-y-2 sm:col-span-3">
-      <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-600">{titulo}</h3>
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-600">
+        {titulo}
+        <DicaCriterio estrutura={estrutura} segmento={segmento === "mao" ? "maos" : "pes"} />
+      </h3>
       <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
         {lados.map((lado, i) => (
           <DesenhoLado

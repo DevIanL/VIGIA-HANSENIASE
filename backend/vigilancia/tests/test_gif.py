@@ -14,18 +14,20 @@ Ambos têm teste próprio abaixo. As regras seguem a legenda oficial do formulá
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 import pytest
 from django.contrib.auth.models import User
 from django.test import Client
+from django.utils import timezone
 
 from vigilancia.ans import (
     PONTOS_MAO,
     PONTOS_PE,
     GrausIncapacidade,
     calcular_gif,
+    comparar_soma,
     ficha_em_branco,
 )
 from vigilancia.models import AvaliacaoNeurologica, Pessoa, UnidadeSaude
@@ -398,3 +400,47 @@ def test_api_ignora_grau_enviado_pelo_cliente(paciente: Pessoa) -> None:
     assert corpo["soma_graus_incapacidade"] == 2
     # A assinatura é de quem está logado.
     assert corpo["profissional_responsavel"] == medico.pk
+
+
+# ---------------------------------------------------------- Evolução da soma
+
+
+@pytest.mark.parametrize(
+    ("atual", "anterior", "esperado"),
+    [(3, 1, "PIOROU"), (1, 3, "MELHOROU"), (2, 2, "IGUAL"), (2, None, None), (None, 2, None)],
+)
+def test_comparar_soma(atual: int | None, anterior: int | None, esperado: str | None) -> None:
+    """Sem as duas somas não há comparação: um lado a menos pareceria melhora."""
+    assert comparar_soma(atual, anterior) == esperado
+
+
+def test_api_informa_a_evolucao_em_relacao_a_ans_anterior(paciente: Pessoa) -> None:
+    User.objects.create_user("medico", password="x")
+    cliente = Client(headers={"accept": "application/json"})
+    assert cliente.login(username="medico", password="x")
+
+    primeira = ficha_em_branco()
+    olho(primeira)["diminuicao_forca_palpebras"] = True  # soma 1
+    AvaliacaoNeurologica.objects.create(
+        pessoa=paciente,
+        data_hora_avaliacao_neurologica=timezone.make_aware(datetime(2026, 1, 10, 9)),
+        **primeira,
+    )
+    segunda = ficha_em_branco()
+    olho(segunda)["diminuicao_forca_palpebras"] = True  # a = 1
+    sens(segunda, "maos", "direita")["anotacoes"].append({"tipo": "GARRA_MOVEL"})  # c = 2
+    AvaliacaoNeurologica.objects.create(
+        pessoa=paciente,
+        data_hora_avaliacao_neurologica=timezone.make_aware(datetime(2026, 4, 10, 9)),
+        **segunda,
+    )
+
+    resposta = cliente.get(
+        "/api/avaliacoes-neurologicas/",
+        {"pessoa": str(paciente.pk), "ordering": "-data_hora_avaliacao_neurologica"},
+    )
+
+    assert resposta.status_code == 200, resposta.content
+    recente, antiga = resposta.json()["results"]
+    assert (recente["soma_graus_incapacidade"], recente["evolucao_soma"]) == (3, "PIOROU")
+    assert (antiga["soma_graus_incapacidade"], antiga["evolucao_soma"]) == (1, None)

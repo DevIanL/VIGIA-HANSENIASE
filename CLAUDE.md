@@ -272,6 +272,13 @@ O formulário do frontend é montado a partir de `GET /api/ans/estrutura/` (`ans
 servido pelo mesmo módulo: tela e cálculo não podem divergir porque não são duas listas.
 O profissional logado é gravado como `profissional_responsavel` (a assinatura da ficha).
 
+**Resultados evolutivos.** A aba abre com a tabela de resultados (uma linha por ANS, colunas
+a–f, maior e soma). A seta de evolução da soma vem de `ans.comparar_soma` via
+`evolucao_soma` no serializer; o ViewSet anota a soma da ANS anterior com um `Subquery`
+(uma consulta só). Soma nula de um dos lados → sem comparação. Os critérios oficiais dos
+graus 0–2 (`CRITERIOS_GIF`/`NOTAS_GIF`) são publicados pela estrutura e exibidos como
+consulta; nunca decidem o grau.
+
 **Monofilamentos (Semmes-Weinstein):** verde 0,05 g · azul 0,2 g · violeta 2 g · vermelho
 4 g (preenchem com a cor) · laranja 10 g (X vermelho) · rosa 300 g (círculo vermelho vazio) ·
 preto (não sentiu 300 g). Ponto `null` = não testado.
