@@ -245,7 +245,7 @@ def mapas_ans(grau: int) -> dict[str, Any]:
     if grau >= 1:
         # Vermelho (4 g): não sente o violeta — sensibilidade plantar alterada.
         for lado in ("direito", "esquerdo"):
-            for ponto in ("p1", "p2", "p3"):
+            for ponto in ("halux", "cabeca_1_metatarso", "calcanhar"):
                 sensibilidade["pes"][lado]["pontos"][ponto] = "VERMELHO"
             nervo = ficha["mapa_palpacao_nervos"]["membros_inferiores"]["tibial"][lado]
             nervo["espessado"] = True

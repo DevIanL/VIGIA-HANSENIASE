@@ -274,8 +274,15 @@ O profissional logado é gravado como `profissional_responsavel` (a assinatura d
 
 **Monofilamentos (Semmes-Weinstein):** verde 0,05 g · azul 0,2 g · violeta 2 g · vermelho
 4 g (preenchem com a cor) · laranja 10 g (X vermelho) · rosa 300 g (círculo vermelho vazio) ·
-preto (não sentiu 300 g). Ponto `null` = não testado. A malha de pontos ainda é provisória
-(11 por mão, 7 por pé) até o desenho oficial das mãos e pés entrar na tela.
+preto (não sentiu 300 g). Ponto `null` = não testado.
+
+**Malha do formulário oficial** (`.context/images/`): **7 pontos por mão** — polpa do polegar,
+base e polpa do indicador (mediano), hipotênar, base e polpa do dedo mínimo (ulnar) e o dorsal
+radial fora da palma — e **10 por pé** — polpas do hálux, 3º e 5º dedos, cabeças do 1º, 3º e 5º
+metatarsos, médio-pé medial e lateral, calcanhar (tibial) e o dorsal fibular fora da planta.
+`PONTOS_MAO`/`PONTOS_PE` em `ans.py` guardam a posição (x, y de 0 a 1) sobre o desenho do lado
+direito, no viewBox 100×120 de `componentes/ans/MapaSensitivo.tsx`; o esquerdo é o espelho.
+Mexer no contorno de um lado exige conferir as coordenadas do outro.
 
 ---
 

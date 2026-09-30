@@ -21,7 +21,13 @@ import pytest
 from django.contrib.auth.models import User
 from django.test import Client
 
-from vigilancia.ans import GrausIncapacidade, calcular_gif, ficha_em_branco
+from vigilancia.ans import (
+    PONTOS_MAO,
+    PONTOS_PE,
+    GrausIncapacidade,
+    calcular_gif,
+    ficha_em_branco,
+)
 from vigilancia.models import AvaliacaoNeurologica, Pessoa, UnidadeSaude
 
 
@@ -65,6 +71,16 @@ def test_avaliacao_parcial_so_pontua_o_que_foi_avaliado() -> None:
     r = calcular_gif(ficha["mapa_rosto_olhos"], {}, {})
 
     assert (r.olhos, r.maos, r.pes, r.maior) == (2, None, None, 2)
+
+
+def test_malha_segue_o_desenho_oficial() -> None:
+    """7 pontos por mão e 10 por pé, cada um com um ponto dorsal fora da palma/planta."""
+    ficha = ficha_em_branco()
+    for segmento, total in (("maos", 7), ("pes", 10)):
+        for lado in ficha["mapa_sensibilidade_monofilamentos"][segmento].values():
+            assert len(lado["pontos"]) == total
+            assert all(cor is None for cor in lado["pontos"].values())
+    assert sum(p.dorsal for p in PONTOS_MAO) == sum(p.dorsal for p in PONTOS_PE) == 1
 
 
 def test_ficha_completa_normal_e_grau_zero() -> None:
@@ -147,7 +163,7 @@ def test_lesao_sem_perda_dos_2g_nao_entra_no_grau(tipo: str) -> None:
     """A legenda: lesão só conta em área que não sente o 2 g."""
     ficha = ficha_em_branco()
     lado = sens(ficha, "maos", "direita")
-    lado["pontos"]["p1"] = "VIOLETA"
+    lado["pontos"]["polpa_polegar"] = "VIOLETA"
     lado["anotacoes"].append({"tipo": tipo, "x": 0.5, "y": 0.5})
 
     assert gif(ficha)[1] == 0
@@ -157,7 +173,7 @@ def test_lesao_sem_perda_dos_2g_nao_entra_no_grau(tipo: str) -> None:
 def test_lesao_com_perda_dos_2g_e_grau_2(tipo: str) -> None:
     ficha = ficha_em_branco()
     lado = sens(ficha, "maos", "direita")
-    lado["pontos"]["p1"] = "VERMELHO"
+    lado["pontos"]["polpa_polegar"] = "VERMELHO"
     lado["anotacoes"].append({"tipo": tipo, "x": 0.5, "y": 0.5})
 
     assert gif(ficha)[1] == 2
@@ -166,7 +182,7 @@ def test_lesao_com_perda_dos_2g_e_grau_2(tipo: str) -> None:
 def test_lesao_so_conta_com_perda_na_mesma_mao() -> None:
     """Perda de sensibilidade na mão esquerda não valida a lesão da direita."""
     ficha = ficha_em_branco()
-    sens(ficha, "maos", "esquerda")["pontos"]["p1"] = "PRETO"
+    sens(ficha, "maos", "esquerda")["pontos"]["polpa_polegar"] = "PRETO"
     sens(ficha, "maos", "direita")["anotacoes"].append(
         {"tipo": "LESAO_TROFICA", "x": 0.5, "y": 0.5}
     )
@@ -178,7 +194,7 @@ def test_lesao_so_conta_com_perda_na_mesma_mao() -> None:
 @pytest.mark.parametrize("filamento", ["VERDE", "AZUL", "VIOLETA"])
 def test_quem_sente_o_2g_tem_sensibilidade_preservada(filamento: str) -> None:
     ficha = ficha_em_branco()
-    sens(ficha, "maos", "esquerda")["pontos"]["p4"] = filamento
+    sens(ficha, "maos", "esquerda")["pontos"]["polpa_indicador"] = filamento
 
     assert gif(ficha)[1] == 0
 
@@ -186,7 +202,7 @@ def test_quem_sente_o_2g_tem_sensibilidade_preservada(filamento: str) -> None:
 @pytest.mark.parametrize("filamento", ["VERMELHO", "LARANJA", "ROSA", "PRETO"])
 def test_nao_sentir_o_2g_na_mao_e_grau_1(filamento: str) -> None:
     ficha = ficha_em_branco()
-    sens(ficha, "maos", "esquerda")["pontos"]["p4"] = filamento
+    sens(ficha, "maos", "esquerda")["pontos"]["polpa_indicador"] = filamento
 
     assert gif(ficha)[1] == 1
 
@@ -221,14 +237,14 @@ def test_deficiencia_visivel_no_pe_e_grau_2(achado: str) -> None:
 def test_violeta_no_pe_e_normal() -> None:
     """Mesmo limiar da mão: sentir o 2 g é sensibilidade plantar preservada."""
     ficha = ficha_em_branco()
-    sens(ficha, "pes", "direito")["pontos"]["p3"] = "VIOLETA"
+    sens(ficha, "pes", "direito")["pontos"]["calcanhar"] = "VIOLETA"
 
     assert gif(ficha)[2] == 0
 
 
 def test_nao_sentir_o_2g_no_pe_e_grau_1() -> None:
     ficha = ficha_em_branco()
-    sens(ficha, "pes", "direito")["pontos"]["p3"] = "VERMELHO"
+    sens(ficha, "pes", "direito")["pontos"]["calcanhar"] = "VERMELHO"
 
     assert gif(ficha)[2] == 1
 
@@ -256,7 +272,7 @@ def test_soma_e_a_soma_dos_seis_lados() -> None:
     ficha = ficha_em_branco()
     olho(ficha, "esquerdo")["diminuicao_sensibilidade_cornea"] = True  # b = 1
     sens(ficha, "maos", "direita")["anotacoes"].append({"tipo": "GARRA_MOVEL"})  # c = 2
-    sens(ficha, "pes", "esquerdo")["pontos"]["p1"] = "ROSA"  # f = 1
+    sens(ficha, "pes", "esquerdo")["pontos"]["halux"] = "ROSA"  # f = 1
 
     r = calcular(ficha)
     assert (r.olho_direito, r.olho_esquerdo) == (0, 1)

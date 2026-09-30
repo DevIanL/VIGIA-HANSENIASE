@@ -141,6 +141,17 @@ export interface IItemANS {
 }
 
 /**
+ * Ponto de teste do desenho oficial. `x`/`y` vão de 0 a 1 sobre o desenho do lado
+ * direito; o esquerdo é o espelho. `dorsal` é o ponto fora da palma/planta.
+ */
+export interface IPontoSensitivo extends IItemANS {
+  nervo: string;
+  x: number;
+  y: number;
+  dorsal: boolean;
+}
+
+/**
  * Desenho da ANS servido por `GET /api/ans/estrutura/`, com os rótulos.
  *
  * O formulário é montado a partir daqui em vez de repetir as listas em TypeScript:
@@ -160,8 +171,8 @@ export interface IEstruturaANS {
   forca_normal: number;
   achados_mao: IItemANS[];
   achados_pe: IItemANS[];
-  pontos_mao: string[];
-  pontos_pe: string[];
+  pontos_mao: IPontoSensitivo[];
+  pontos_pe: IPontoSensitivo[];
   monofilamentos: { chave: Monofilamento; rotulo: string }[];
   limiar_normal: Monofilamento;
   anotacoes: (IItemANS & { simbolo: string; grau_2_direto: boolean })[];

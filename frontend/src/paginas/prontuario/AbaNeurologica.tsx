@@ -24,12 +24,12 @@ import {
   listarAvaliacoesNeurologicas,
   obterEstruturaANS,
 } from "../../api/recursos";
+import { LegendaSensitiva, MapaSensitivo } from "../../componentes/ans/MapaSensitivo";
 import { AreaTexto, Bloco, Selecao } from "../../componentes/campos";
 import { EstadoVazio } from "../../componentes/EstadoVazio";
 import { PainelGIF } from "../../componentes/PainelGIF";
 import { formatarData } from "../../formato";
 import {
-  MarcacaoDoMonofilamento,
   MomentoAvaliacao,
   NomeDoMonofilamento,
   RotuloMomentoAvaliacao,
@@ -44,8 +44,6 @@ import {
   type IMapaRostoOlhos,
   type INervosDoMembro,
   type ISegmentoMotor,
-  type ISensibilidadeLado,
-  type Monofilamento,
 } from "../../types";
 import { usePacienteDoProntuario } from "../contextoProntuario";
 
@@ -512,157 +510,6 @@ function SecaoMembro({
   );
 }
 
-/* ------------------------------------------------------- Monofilamentos */
-
-/**
- * Pontos e anotações de uma mão ou de um pé.
- *
- * Provisório: a Etapa 2 troca esta grade pelo desenho oficial, com os pontos nas
- * posições do formulário e as anotações clicadas sobre a figura.
- */
-function SensibilidadeLado({
-  titulo,
-  prefixo,
-  estrutura,
-  pontos,
-  valor,
-  aoMudar,
-}: {
-  titulo: string;
-  prefixo: string;
-  estrutura: IEstruturaANS;
-  pontos: string[];
-  valor: ISensibilidadeLado;
-  aoMudar: (v: ISensibilidadeLado) => void;
-}) {
-  const rotuloDaAnotacao = (tipo: string) =>
-    estrutura.anotacoes.find((a) => a.chave === tipo) ?? {
-      chave: tipo,
-      rotulo: tipo,
-      simbolo: "?",
-      grau_2_direto: false,
-    };
-
-  return (
-    <div className="space-y-3 rounded-lg bg-slate-50 p-3 sm:col-span-3">
-      <h4 className="text-sm font-semibold text-slate-700">{titulo}</h4>
-      <div className="flex flex-wrap gap-2">
-        {pontos.map((ponto) => {
-          const cor = valor.pontos[ponto] ?? null;
-          const marca = cor === null ? null : MarcacaoDoMonofilamento[cor];
-          return (
-            <div key={ponto} className="w-20">
-              <label
-                htmlFor={`${prefixo}-${ponto}`}
-                className="flex items-center justify-center gap-1 text-xs font-medium text-slate-600"
-              >
-                <IndicadorPonto marca={marca} />
-                {ponto}
-              </label>
-              <select
-                id={`${prefixo}-${ponto}`}
-                value={cor ?? ""}
-                onChange={(e) =>
-                  aoMudar({
-                    ...valor,
-                    pontos: {
-                      ...valor.pontos,
-                      [ponto]: e.target.value === "" ? null : (e.target.value as Monofilamento),
-                    },
-                  })
-                }
-                className="mt-0.5 w-full cursor-pointer rounded border border-slate-300 bg-white px-1 py-1 text-center text-xs outline-none focus:ring-2 focus:ring-teal-500"
-              >
-                <option value="">—</option>
-                {estrutura.monofilamentos.map((m) => (
-                  <option key={m.chave} value={m.chave}>
-                    {NomeDoMonofilamento[m.chave]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="border-t border-slate-200 pt-2">
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Anotações</p>
-        <div className="mt-1 flex flex-wrap gap-1">
-          {estrutura.anotacoes.map((a) => (
-            <button
-              key={a.chave}
-              type="button"
-              onClick={() => aoMudar({ ...valor, anotacoes: [...valor.anotacoes, { tipo: a.chave }] })}
-              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 transition hover:bg-slate-100"
-            >
-              + {a.simbolo} {a.rotulo}
-            </button>
-          ))}
-        </div>
-        {valor.anotacoes.length > 0 && (
-          <ul className="mt-2 flex flex-wrap gap-1">
-            {valor.anotacoes.map((anotacao, i) => {
-              const a = rotuloDaAnotacao(anotacao.tipo);
-              return (
-                <li key={`${anotacao.tipo}-${i}`}>
-                  <button
-                    type="button"
-                    title="Remover anotação"
-                    onClick={() =>
-                      aoMudar({ ...valor, anotacoes: valor.anotacoes.filter((_, j) => j !== i) })
-                    }
-                    className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 transition hover:bg-amber-200"
-                  >
-                    {a.simbolo} {a.rotulo} ✕
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** Pequeno círculo com a marcação oficial do filamento; vazio tracejado = não testado. */
-function IndicadorPonto({
-  marca,
-}: {
-  marca: (typeof MarcacaoDoMonofilamento)[Monofilamento] | null;
-}) {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-      {marca === null ? (
-        <circle cx="6" cy="6" r="5" fill="none" stroke="#94a3b8" strokeDasharray="2 2" />
-      ) : marca.forma === "preenchido" ? (
-        <circle cx="6" cy="6" r="5" fill={marca.cor} />
-      ) : marca.forma === "contorno" ? (
-        <circle cx="6" cy="6" r="4.5" fill="none" stroke={marca.cor} strokeWidth="1.5" />
-      ) : (
-        <path d="M2 2l8 8M10 2l-8 8" stroke={marca.cor} strokeWidth="2" />
-      )}
-    </svg>
-  );
-}
-
-function LegendaMonofilamentos({ estrutura }: { estrutura: IEstruturaANS }) {
-  return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 sm:col-span-6">
-      {estrutura.monofilamentos.map((m) => (
-        <li key={m.chave} className="flex items-center gap-1">
-          <IndicadorPonto marca={MarcacaoDoMonofilamento[m.chave]} />
-          {NomeDoMonofilamento[m.chave]} ({m.rotulo})
-        </li>
-      ))}
-      <li className="flex items-center gap-1">
-        <IndicadorPonto marca={null} />
-        não testado
-      </li>
-    </ul>
-  );
-}
-
 /* ------------------------------------------------------------- Formulário */
 
 function FormularioANS({
@@ -803,47 +650,41 @@ function FormularioANS({
 
       <Bloco
         titulo="Inspeção e avaliação sensitiva"
-        descricao={`Registre o filamento mais leve que o paciente sentiu em cada ponto. Quem sente o ${NomeDoMonofilamento[estrutura.limiar_normal].toLowerCase()} (2 g) tem sensibilidade preservada. Garra e reabsorção são grau 2; lesão trófica ou traumática só é grau 2 quando aquela mão ou pé não sente o 2 g em algum ponto.`}
+        descricao={`Clique num ponto para registrar o filamento mais leve que o paciente sentiu; clique numa área vazia do desenho para anotar garras, reabsorção ou lesões. Quem sente o ${NomeDoMonofilamento[estrutura.limiar_normal].toLowerCase()} (2 g) tem sensibilidade preservada. Garra e reabsorção são grau 2; lesão trófica ou traumática só é grau 2 quando aquela mão ou pé não sente o 2 g em algum ponto.`}
       >
-        <LegendaMonofilamentos estrutura={estrutura} />
-        {LADOS_MAO.map((lado) => (
-          <SensibilidadeLado
-            key={`mao-${lado.chave}`}
-            titulo={`Mão ${lado.rotulo.toLowerCase()}`}
-            prefixo={`sens-mao-${lado.chave}`}
-            estrutura={estrutura}
-            pontos={estrutura.pontos_mao}
-            valor={sens.maos[lado.chave as "direita" | "esquerda"]}
-            aoMudar={(v) =>
-              setFicha({
-                ...ficha,
-                mapa_sensibilidade_monofilamentos: {
-                  ...sens,
-                  maos: { ...sens.maos, [lado.chave]: v },
-                },
-              })
-            }
-          />
-        ))}
-        {LADOS_FACE.map((lado) => (
-          <SensibilidadeLado
-            key={`pe-${lado.chave}`}
-            titulo={`Pé ${lado.rotulo.toLowerCase()}`}
-            prefixo={`sens-pe-${lado.chave}`}
-            estrutura={estrutura}
-            pontos={estrutura.pontos_pe}
-            valor={sens.pes[lado.chave as "direito" | "esquerdo"]}
-            aoMudar={(v) =>
-              setFicha({
-                ...ficha,
-                mapa_sensibilidade_monofilamentos: {
-                  ...sens,
-                  pes: { ...sens.pes, [lado.chave]: v },
-                },
-              })
-            }
-          />
-        ))}
+        <div className="sm:col-span-6">
+          <LegendaSensitiva estrutura={estrutura} />
+        </div>
+        <MapaSensitivo
+          titulo="Mãos"
+          segmento="mao"
+          estrutura={estrutura}
+          lados={[
+            { chave: "direita", rotulo: "D", valor: sens.maos.direita },
+            { chave: "esquerda", rotulo: "E", valor: sens.maos.esquerda },
+          ]}
+          aoMudar={(lado, v) =>
+            setFicha({
+              ...ficha,
+              mapa_sensibilidade_monofilamentos: { ...sens, maos: { ...sens.maos, [lado]: v } },
+            })
+          }
+        />
+        <MapaSensitivo
+          titulo="Pés"
+          segmento="pe"
+          estrutura={estrutura}
+          lados={[
+            { chave: "direito", rotulo: "D", valor: sens.pes.direito },
+            { chave: "esquerdo", rotulo: "E", valor: sens.pes.esquerdo },
+          ]}
+          aoMudar={(lado, v) =>
+            setFicha({
+              ...ficha,
+              mapa_sensibilidade_monofilamentos: { ...sens, pes: { ...sens.pes, [lado]: v } },
+            })
+          }
+        />
       </Bloco>
 
       <Bloco titulo="Observações importantes">

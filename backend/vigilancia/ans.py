@@ -93,9 +93,50 @@ FORCA_NORMAL: Final = 5
 ACHADOS_MAO: Final = (("mao_caida", "Mão caída"), ("atrofia_muscular", "Atrofia muscular"))
 ACHADOS_PE: Final = (("pe_caido", "Pé caído"), ("atrofia_muscular", "Atrofia muscular"))
 
-#: Malha de monofilamentos. Provisória: a Etapa 2 fixa os pontos pelo desenho oficial.
-PONTOS_MAO: Final = tuple(f"p{i}" for i in range(1, 12))
-PONTOS_PE: Final = tuple(f"p{i}" for i in range(1, 8))
+class PontoSensitivo(NamedTuple):
+    """Ponto de teste do desenho oficial (`.context/images/`).
+
+    `x`/`y` vão de 0 a 1 sobre o desenho do lado **direito** — viewBox 100×120 do
+    `MapaSensitivo.tsx`; o esquerdo é o espelho (x → 1 − x). `dorsal` marca o ponto
+    que fica fora da palma/planta no formulário.
+    """
+
+    chave: str
+    rotulo: str
+    nervo: str
+    x: float
+    y: float
+    dorsal: bool = False
+
+
+#: Mão: palma vista de frente, dedos para baixo, polegar à esquerda (lado D).
+PONTOS_MAO: Final = (
+    PontoSensitivo("polpa_polegar", "Polpa do polegar", "mediano", 0.14, 0.45),
+    PontoSensitivo("base_indicador", "Base do indicador", "mediano", 0.345, 0.55),
+    PontoSensitivo("polpa_indicador", "Polpa do indicador", "mediano", 0.345, 0.817),
+    PontoSensitivo("hipotenar", "Região hipotênar", "ulnar", 0.68, 0.25),
+    PontoSensitivo("base_minimo", "Base do dedo mínimo", "ulnar", 0.715, 0.533),
+    PontoSensitivo("polpa_minimo", "Polpa do dedo mínimo", "ulnar", 0.715, 0.717),
+    PontoSensitivo(
+        "dorsal_radial", "Dorso entre polegar e indicador", "radial", 0.20, 0.617, dorsal=True
+    ),
+)
+
+#: Pé: planta vista de frente, dedos para cima, hálux à direita (lado D).
+PONTOS_PE: Final = (
+    PontoSensitivo("halux", "Polpa do hálux", "tibial", 0.72, 0.117),
+    PontoSensitivo("terceiro_dedo", "Polpa do 3º dedo", "tibial", 0.46, 0.108),
+    PontoSensitivo("quinto_dedo", "Polpa do 5º dedo", "tibial", 0.27, 0.208),
+    PontoSensitivo("cabeca_1_metatarso", "Cabeça do 1º metatarso", "tibial", 0.68, 0.30),
+    PontoSensitivo("cabeca_3_metatarso", "Cabeça do 3º metatarso", "tibial", 0.50, 0.283),
+    PontoSensitivo("cabeca_5_metatarso", "Cabeça do 5º metatarso", "tibial", 0.30, 0.367),
+    PontoSensitivo("mediope_medial", "Médio-pé medial", "tibial", 0.58, 0.633),
+    PontoSensitivo("mediope_lateral", "Médio-pé lateral", "tibial", 0.37, 0.667),
+    PontoSensitivo("calcanhar", "Calcanhar", "tibial", 0.51, 0.90),
+    PontoSensitivo(
+        "dorsal_fibular", "Dorso entre hálux e 2º artelho", "fibular", 0.91, 0.20, dorsal=True
+    ),
+)
 
 #: Escala Semmes-Weinstein, do mais leve ao mais pesado. A ordem define "pior".
 MONOFILAMENTOS: Final = (
@@ -336,8 +377,8 @@ def ficha_em_branco() -> dict[str, Any]:
             "achados": dict.fromkeys((c for c, _ in achados), False),
         }
 
-    def sensibilidade(pontos: tuple[str, ...]) -> dict[str, Any]:
-        return {"pontos": dict.fromkeys(pontos), "anotacoes": []}
+    def sensibilidade(pontos: tuple[PontoSensitivo, ...]) -> dict[str, Any]:
+        return {"pontos": dict.fromkeys(p.chave for p in pontos), "anotacoes": []}
 
     return {
         "mapa_rosto_olhos": {
@@ -382,8 +423,8 @@ def estrutura() -> dict[str, Any]:
         "forca_normal": FORCA_NORMAL,
         "achados_mao": _itens(ACHADOS_MAO),
         "achados_pe": _itens(ACHADOS_PE),
-        "pontos_mao": list(PONTOS_MAO),
-        "pontos_pe": list(PONTOS_PE),
+        "pontos_mao": [p._asdict() for p in PONTOS_MAO],
+        "pontos_pe": [p._asdict() for p in PONTOS_PE],
         "monofilamentos": [{"chave": c, "rotulo": r} for c, r in MONOFILAMENTOS],
         "limiar_normal": LIMIAR_NORMAL,
         "anotacoes": [
