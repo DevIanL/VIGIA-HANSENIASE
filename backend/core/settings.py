@@ -220,6 +220,60 @@ USE_TZ = True
 STATIC_URL = "static/"
 
 
+# --- Logs fisicos (.context/07, regra 3.4) ----------------------------------
+# Dois arquivos em backend/logs/ (no servidor, montada fora do container):
+# - erros_backend.log: todo ERROR do processo web, inclusive os HTTP 500 com o
+#   traceback (logger `django.request`);
+# - erros_frontend.log: as excecoes do React enviadas a /api/logs/frontend/
+#   (logger `vigilancia.frontend`).
+# FileHandler sem rotacao: com varios workers do gunicorn escrevendo no mesmo
+# arquivo, a rotacao de um deles cortaria o arquivo dos outros. `delay` so cria o
+# arquivo no primeiro erro.
+
+LOGS_DIR = BASE_DIR / "logs"
+LOGS_DIR.mkdir(exist_ok=True)
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "detalhado": {"format": "{asctime} {levelname} [{name}] {message}", "style": "{"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "detalhado"},
+        "erros_backend": {
+            "class": "logging.FileHandler",
+            "filename": LOGS_DIR / "erros_backend.log",
+            "level": "ERROR",
+            "formatter": "detalhado",
+            "encoding": "utf-8",
+            "delay": True,
+        },
+        "erros_frontend": {
+            "class": "logging.FileHandler",
+            "filename": LOGS_DIR / "erros_frontend.log",
+            "formatter": "detalhado",
+            "encoding": "utf-8",
+            "delay": True,
+        },
+    },
+    # Tudo de WARNING para cima aparece no console (o `docker compose logs`), e o
+    # que e ERROR tambem vai para o arquivo.
+    "root": {"handlers": ["console", "erros_backend"], "level": "WARNING"},
+    "loggers": {
+        # Sem handler proprio: o padrao do Django so imprime com DEBUG ligado, e na
+        # homologacao (DEBUG=0) um 500 sumiria do console. Assim tudo sobe ao root,
+        # impresso uma vez so, com ou sem DEBUG.
+        "django": {"handlers": [], "level": "INFO", "propagate": True},
+        "vigilancia.frontend": {
+            "handlers": ["erros_frontend"],
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
+}
+
+
 # --- Email -----------------------------------------------------------------
 
 MAILERS = {

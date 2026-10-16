@@ -217,6 +217,10 @@ Medido na Tarefa 2.1 com dados reais, não presumido:
   autenticação. Uma conta sem banco recebe 403 (`codigo: "sem_banco_de_teste"`), e o
   `POST /api/sessao/` recusa o login dela. O `GET /api/sessao/` devolve `banco`: o nome do
   banco na homologação, `null` fora dela.
+- **Logs físicos em `backend/logs/`** (fora do git):
+  - `erros_backend.log` recebe todo ERROR do processo web, inclusive os 500 com traceback;
+  - `erros_frontend.log` recebe o que chega em `/api/logs/frontend/`.
+  O console (o `docker compose logs`) mostra de WARNING para cima, com ou sem `DEBUG`.
 - **`FeedbackTeste` e `RegistroAuditoria` só existem no `default`.** São tabelas da
   homologação, fora do dicionário de dados, e o router as cria só lá. São lidas no admin,
   o painel do desenvolvedor: o feedback é só leitura, com `resolvido` editável na lista, e

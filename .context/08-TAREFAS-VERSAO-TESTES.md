@@ -86,7 +86,7 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
   - Criar `FeedbackTeste` e `RegistroAuditoria`, só no `default`, e registrá-los no admin (o painel
     do desenvolvedor).
   - **Verificação:** as tabelas existem no `default` e não existem em `vigia_db_amanda`.
-- [ ] **Tarefa 3.2: Logs físicos do backend**
+- [x] **Tarefa 3.2: Logs físicos do backend**
   - `LOGGING` em `settings.py`: os erros 500 vão para `logs/erros_backend.log` e o logger do
     frontend para `logs/erros_frontend.log`.
   - Pasta `logs/` no `.gitignore` e no `.dockerignore`.
