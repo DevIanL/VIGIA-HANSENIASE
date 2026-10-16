@@ -78,7 +78,8 @@ npm run build                             # roda tsc -b: a tipagem estrita quebr
 npm run lint
 ```
 
-**API:** `/api/` lista os 15 endpoints. Ela roda sob `IsAuthenticated`, então para usar a
+**API:** `/api/` lista os 16 endpoints. O 16º é `feedbacks/` (homologação, só `POST`); o
+`logs/frontend/` não é CRUD e fica fora do índice. Ela roda sob `IsAuthenticated`, então para usar a
 interface navegável do DRF entre primeiro em `/api-auth/login/`. Crie o usuário com
 `manage.py createsuperuser` — nenhuma credencial é versionada neste repositório.
 

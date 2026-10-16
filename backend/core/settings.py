@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
+from typing import Any
 
 import django_stubs_ext
 from celery.schedules import crontab
@@ -230,48 +231,52 @@ STATIC_URL = "static/"
 # arquivo, a rotacao de um deles cortaria o arquivo dos outros. `delay` so cria o
 # arquivo no primeiro erro.
 
-LOGS_DIR = BASE_DIR / "logs"
-LOGS_DIR.mkdir(exist_ok=True)
+def _configuracao_de_logs(pasta: Path) -> dict[str, Any]:
+    """O LOGGING com os dois arquivos em `pasta` (o pytest usa uma pasta temporaria)."""
+    pasta.mkdir(parents=True, exist_ok=True)
+    return {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {
+            "detalhado": {"format": "{asctime} {levelname} [{name}] {message}", "style": "{"},
+        },
+        "handlers": {
+            "console": {"class": "logging.StreamHandler", "formatter": "detalhado"},
+            "erros_backend": {
+                "class": "logging.FileHandler",
+                "filename": pasta / "erros_backend.log",
+                "level": "ERROR",
+                "formatter": "detalhado",
+                "encoding": "utf-8",
+                "delay": True,
+            },
+            "erros_frontend": {
+                "class": "logging.FileHandler",
+                "filename": pasta / "erros_frontend.log",
+                "formatter": "detalhado",
+                "encoding": "utf-8",
+                "delay": True,
+            },
+        },
+        # Tudo de WARNING para cima aparece no console (o `docker compose logs`), e
+        # o que e ERROR tambem vai para o arquivo.
+        "root": {"handlers": ["console", "erros_backend"], "level": "WARNING"},
+        "loggers": {
+            # Sem handler proprio: o padrao do Django so imprime com DEBUG ligado, e
+            # na homologacao (DEBUG=0) um 500 sumiria do console. Assim tudo sobe ao
+            # root, impresso uma vez so, com ou sem DEBUG.
+            "django": {"handlers": [], "level": "INFO", "propagate": True},
+            "vigilancia.frontend": {
+                "handlers": ["erros_frontend"],
+                "level": "INFO",
+                "propagate": False,
+            },
+        },
+    }
 
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "formatters": {
-        "detalhado": {"format": "{asctime} {levelname} [{name}] {message}", "style": "{"},
-    },
-    "handlers": {
-        "console": {"class": "logging.StreamHandler", "formatter": "detalhado"},
-        "erros_backend": {
-            "class": "logging.FileHandler",
-            "filename": LOGS_DIR / "erros_backend.log",
-            "level": "ERROR",
-            "formatter": "detalhado",
-            "encoding": "utf-8",
-            "delay": True,
-        },
-        "erros_frontend": {
-            "class": "logging.FileHandler",
-            "filename": LOGS_DIR / "erros_frontend.log",
-            "formatter": "detalhado",
-            "encoding": "utf-8",
-            "delay": True,
-        },
-    },
-    # Tudo de WARNING para cima aparece no console (o `docker compose logs`), e o
-    # que e ERROR tambem vai para o arquivo.
-    "root": {"handlers": ["console", "erros_backend"], "level": "WARNING"},
-    "loggers": {
-        # Sem handler proprio: o padrao do Django so imprime com DEBUG ligado, e na
-        # homologacao (DEBUG=0) um 500 sumiria do console. Assim tudo sobe ao root,
-        # impresso uma vez so, com ou sem DEBUG.
-        "django": {"handlers": [], "level": "INFO", "propagate": True},
-        "vigilancia.frontend": {
-            "handlers": ["erros_frontend"],
-            "level": "INFO",
-            "propagate": False,
-        },
-    },
-}
+
+LOGS_DIR = BASE_DIR / "logs"
+LOGGING = _configuracao_de_logs(LOGS_DIR)
 
 
 # --- Email -----------------------------------------------------------------

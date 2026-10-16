@@ -16,6 +16,7 @@ O docstring de cada classe aparece como descrição na interface navegável do D
 
 from __future__ import annotations
 
+import logging
 from datetime import date, timedelta
 
 from django.contrib.auth import authenticate, login, logout
@@ -26,7 +27,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
-from rest_framework import permissions, status, viewsets
+from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
@@ -35,7 +36,7 @@ from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
 from vigilancia.ans import estrutura as estrutura_da_ans
-from vigilancia.bancos import banco_do_usuario, bancos_de_teste
+from vigilancia.bancos import banco_atual, banco_do_usuario, bancos_de_teste
 from vigilancia.farmacia import avaliar_dispensacao
 from vigilancia.filtros import FiltroContato, FiltroPessoa, FiltroTriagem
 from vigilancia.indicadores import aniversario, montar_painel
@@ -47,6 +48,7 @@ from vigilancia.models import (
     AvaliacaoClinica,
     AvaliacaoNeurologica,
     ConfirmacaoDiagnostico,
+    FeedbackTeste,
     InvestigacaoLaboratorial,
     Lesao,
     MonitoramentoContato,
@@ -77,8 +79,10 @@ from vigilancia.serializers import (
     AvaliacaoNeurologicaSerializer,
     CadastroContatoSerializer,
     ConfirmacaoDiagnosticoSerializer,
+    FeedbackTesteSerializer,
     InvestigacaoLaboratorialSerializer,
     LesaoSerializer,
+    LogFrontendSerializer,
     MonitoramentoContatoSerializer,
     PessoaSerializer,
     PossuiContatoSerializer,
@@ -93,6 +97,9 @@ from vigilancia.tasks import (
     SITUACAO_VERMELHO,
     levantar_alertas_pqt,
 )
+
+# Vai para logs/erros_frontend.log, e não para o console (ver LOGGING em settings).
+logger_frontend = logging.getLogger("vigilancia.frontend")
 
 
 class UnidadeSaudeViewSet(viewsets.ModelViewSet[UnidadeSaude]):
@@ -638,3 +645,60 @@ class DispensacaoView(APIView):
                 "validacao_id": decisao.validacao_id,
             }
         )
+
+
+# --- Homologação (ADR 08) ---------------------------------------------------
+
+
+class FeedbackTesteViewSet(
+    mixins.CreateModelMixin, viewsets.GenericViewSet[FeedbackTeste]
+):
+    """Recebe o feedback do botão flutuante da versão de testes.
+
+    Só criação: um testador não lê o relato dos outros, e o desenvolvedor lê todos
+    no admin. O registro vai para o banco `default` pelo router, seja qual for o
+    banco do testador; o banco e a conta vêm da sessão.
+    """
+
+    queryset = FeedbackTeste.objects.all()
+    serializer_class = FeedbackTesteSerializer
+
+    def perform_create(self, serializer: BaseSerializer[FeedbackTeste]) -> None:
+        serializer.save(usuario=self.request.user, banco=banco_atual())
+
+
+# Tetos do relato de erro do frontend: uma pilha enorme (ou um cliente com defeito
+# em laço) não pode encher o disco do servidor.
+LIMITES_LOG_FRONTEND = {"mensagem": 2000, "pilha": 10_000, "pilha_componentes": 10_000, "rota": 300}
+
+
+def _cortar(texto: str, limite: int) -> str:
+    return texto if len(texto) <= limite else f"{texto[:limite]}... [cortado]"
+
+
+class LogFrontendView(APIView):
+    """Recebe a exceção que a barreira de erros do React capturou.
+
+    Grava em `logs/erros_frontend.log` (logger `vigilancia.frontend`), com a rota, a
+    conta e o banco, para o erro de renderização que o testador viu na tela chegar
+    ao desenvolvedor mesmo sem ninguém relatar.
+    """
+
+    def post(self, request: Request) -> Response:
+        entrada = LogFrontendSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        dados = {
+            campo: _cortar(entrada.validated_data.get(campo, ""), limite)
+            for campo, limite in LIMITES_LOG_FRONTEND.items()
+        }
+        partes = [
+            f"Erro no React em {dados['rota'] or '?'} "
+            f"(conta {request.user.get_username()}, banco {banco_atual()}): {dados['mensagem']}"
+        ]
+        if dados["pilha"]:
+            partes.append(dados["pilha"])
+        if dados["pilha_componentes"]:
+            partes.append(f"Componentes:{dados['pilha_componentes']}")
+        # Texto já montado, sem argumentos: um `%` vindo do cliente não é formatado.
+        logger_frontend.error("\n".join(partes))
+        return Response(status=status.HTTP_204_NO_CONTENT)

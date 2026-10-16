@@ -91,7 +91,7 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
     frontend para `logs/erros_frontend.log`.
   - Pasta `logs/` no `.gitignore` e no `.dockerignore`.
   - **Verificação:** um erro forçado aparece no arquivo.
-- [ ] **Tarefa 3.3: Endpoints de Feedback e de Logs do Frontend**
+- [x] **Tarefa 3.3: Endpoints de Feedback e de Logs do Frontend**
   - `POST /api/feedbacks/`: só criação; usuário e banco vêm do servidor.
   - `POST /api/logs/frontend/`: grava o relato de exceção do cliente no arquivo de log.
   - **Verificação:** pytest mostra o feedback da Amanda gravado no `default` com `banco="amanda"`.

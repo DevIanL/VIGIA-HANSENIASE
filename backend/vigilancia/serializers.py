@@ -27,6 +27,7 @@ from vigilancia.models import (
     AvaliacaoClinica,
     AvaliacaoNeurologica,
     ConfirmacaoDiagnostico,
+    FeedbackTeste,
     InvestigacaoLaboratorial,
     Lesao,
     MonitoramentoContato,
@@ -512,3 +513,37 @@ class AtendimentoMultidisciplinarSerializer(
             "profissional_responsavel",
             "profissional_nome",
         )
+
+
+# --- Homologação (ADR 08) ---------------------------------------------------
+
+
+class FeedbackTesteSerializer(SerializerNormalizado[FeedbackTeste]):
+    """Relato enviado pelo botão flutuante.
+
+    O cliente manda só `tipo`, `mensagem` e `rota_atual` (regra 3.2 do `.context/07`).
+    Quem é o testador e em que banco ele estava vêm da sessão, no servidor: um campo
+    `usuario` ou `banco` no corpo é simplesmente ignorado.
+    """
+
+    mensagem = serializers.CharField(max_length=5000)
+
+    class Meta:
+        model = FeedbackTeste
+        fields = ("id_feedback", "tipo", "mensagem", "rota_atual", "banco", "criado_em")
+        read_only_fields = ("id_feedback", "banco", "criado_em")
+
+
+class LogFrontendSerializer(serializers.Serializer[dict[str, str]]):
+    """Exceção capturada pela barreira de erros do React.
+
+    Nenhum campo é recusado por tamanho: um relato de erro recusado seria um erro
+    perdido. A view corta o excesso antes de gravar.
+    """
+
+    mensagem = serializers.CharField(trim_whitespace=False)
+    pilha = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+    pilha_componentes = serializers.CharField(
+        required=False, allow_blank=True, trim_whitespace=False
+    )
+    rota = serializers.CharField(required=False, allow_blank=True)

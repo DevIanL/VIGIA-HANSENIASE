@@ -76,10 +76,14 @@ router.register(
     basename="acompanhamento-pos-alta",
 )
 
+# Versao de testes (ADR 08): so criacao; o desenvolvedor le no admin
+router.register("feedbacks", views.FeedbackTesteViewSet, basename="feedback")
+
 # Rotas que nao sao CRUD de entidade: a sessao do profissional e o painel de
 # alertas, que e calculo e nao tabela.
 urlpatterns = [
     path("sessao/", views.SessaoView.as_view(), name="sessao"),
+    path("logs/frontend/", views.LogFrontendView.as_view(), name="logs-frontend"),
     path("alertas/pqt/", views.AlertasPQTView.as_view(), name="alertas-pqt"),
     path("indicadores/", views.IndicadoresView.as_view(), name="indicadores"),
     path(
