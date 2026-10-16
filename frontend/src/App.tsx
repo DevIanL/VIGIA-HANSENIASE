@@ -86,7 +86,15 @@ export default function App() {
         <div role="alert" className="max-w-md text-center">
           <p className="font-medium text-red-800">Não foi possível falar com o servidor.</p>
           <p className="mt-1 text-sm">
-            Confirme que o backend está no ar em <code>localhost:8000</code>.
+            {/* A dica do localhost só faz sentido para quem desenvolve; o testador da
+                versão de testes não tem backend local. */}
+            {import.meta.env.DEV ? (
+              <>
+                Confirme que o backend está no ar em <code>localhost:8000</code>.
+              </>
+            ) : (
+              "Tente de novo em alguns minutos. Se continuar, avise a equipe de desenvolvimento."
+            )}
           </p>
         </div>
       </Centralizado>

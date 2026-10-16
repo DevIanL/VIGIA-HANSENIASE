@@ -115,7 +115,7 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
     * envio por `POST /api/feedbacks/`.
   - O painel lateral exibe o banco de testes da sessão.
   - **Verificação:** `npm run build` e `npm run lint`; o feedback enviado aparece no admin.
-- [ ] **Tarefa 4.2: Barreira de erros (ErrorBoundary)**
+- [x] **Tarefa 4.2: Barreira de erros (ErrorBoundary)**
   - Criar `componentes/BarreiraDeErros.tsx`, que envolve a aplicação em `main.tsx`. Ele envia
     `POST /api/logs/frontend/` e mostra uma tela de aviso.
   - A mensagem de servidor indisponível deixa de citar `localhost` fora do desenvolvimento.

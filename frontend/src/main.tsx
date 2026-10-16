@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 
 import { ErroApi } from "./api/cliente";
 import App from "./App";
+import { BarreiraDeErros } from "./componentes/BarreiraDeErros";
 import "./index.css";
 
 const cliente = new QueryClient({
@@ -22,7 +23,10 @@ const cliente = new QueryClient({
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={cliente}>
-      <App />
+      {/* Erro de renderização vira aviso na tela e linha em logs/erros_frontend.log. */}
+      <BarreiraDeErros>
+        <App />
+      </BarreiraDeErros>
     </QueryClientProvider>
   </StrictMode>,
 );
