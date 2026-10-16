@@ -62,7 +62,7 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
   - `SessaoView` recusa o login de conta sem banco e devolve `banco` no GET.
   - **Verificação:** um pytest ponta a ponta mostra que a pessoa criada pela Amanda existe só no
     banco dela e que a conta sem banco é recusada.
-- [ ] **Tarefa 2.4: Espelho de usuários e criação dos bancos**
+- [x] **Tarefa 2.4: Espelho de usuários e criação dos bancos**
   - `espelhar_usuarios` copia os usuários do `default` para cada banco de teste. Signals de `User`
     mantêm as cópias atualizadas.
   - Novo comando `preparar_bancos`: cria os bancos que faltam, migra todos e espelha os usuários.

@@ -23,8 +23,10 @@ espera_banco() {
 espera_banco
 
 if [ "$RUN_MIGRATIONS" = "1" ]; then
-    echo "Aplicando migracoes..."
-    python manage.py migrate --noinput
+    # Alem de migrar o `default`, cria e migra os bancos de teste de BANCOS_TESTE
+    # e espelha os usuarios neles (ADR 08). Sem BANCOS_TESTE, equivale a `migrate`.
+    echo "Preparando os bancos e aplicando migracoes..."
+    python manage.py preparar_bancos
 fi
 
 # `exec` e deliberado: o processo do CMD vira o PID 1 e recebe o SIGTERM do

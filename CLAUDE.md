@@ -36,11 +36,13 @@ docker compose down                       # preserva os dados no volume postgres
 
 # Aplicação inteira em container (ADR 07) — um comando sobe os seis serviços
 docker compose up                         # backend, celery worker/beat, frontend, db, redis
-docker compose up -d --build              # depois de mexer em Dockerfile ou requirements.txt
+docker compose up -d --build              # depois de mexer em Dockerfile, requirements.txt
+                                          # ou entrypoint.sh (copiado no build, fora do bind mount)
 docker compose logs -f backend
 docker compose exec backend python manage.py createsuperuser
-# As migrações são aplicadas sozinhas pelo backend/entrypoint.sh. O superusuário
-# não: nenhuma credencial é versionada neste repositório.
+# As migrações são aplicadas sozinhas pelo backend/entrypoint.sh (via preparar_bancos,
+# que também cria e migra os bancos de BANCOS_TESTE). O superusuário não: nenhuma
+# credencial é versionada neste repositório.
 # Os dois modos disputam as portas 8000 e 5173 — não rode os dois ao mesmo tempo.
 
 # Backend
@@ -49,6 +51,9 @@ cd backend
 ./.venv/Scripts/python.exe manage.py makemigrations
 ./.venv/Scripts/python.exe manage.py migrate
 ./.venv/Scripts/python.exe manage.py createsuperuser
+# Homologação (ADR 08): cria os bancos de BANCOS_TESTE que faltam, migra todos e
+# espelha os usuários neles. Idempotente; sem BANCOS_TESTE equivale a `migrate`.
+./.venv/Scripts/python.exe manage.py preparar_bancos
 
 # Simulação — zera os dados clínicos e recria a coorte coerente (usuários são mantidos)
 ./.venv/Scripts/python.exe manage.py popular_simulacao --zerar

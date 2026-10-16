@@ -5,12 +5,11 @@ Leo pareceria certa e mostraria os pacientes da Amanda — ou o teste dela cairi
 `default` e se misturaria com os dados do desenvolvedor.
 
 `core/settings_testes.py` declara um banco `amanda` e deixa `BANCOS_TESTE` vazio; a
-fixture `homologacao` liga a homologação só nos testes que precisam dela.
+fixture `homologacao` (`conftest.py`) liga a homologação só nos testes que precisam dela.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from datetime import date
 from typing import Any, cast
 
@@ -21,18 +20,11 @@ from django.contrib.contenttypes.models import ContentType
 from django.contrib.sessions.models import Session
 from django.db import router
 from django.db.models import Model
-from django.test import Client, override_settings
+from django.test import Client
 from django.utils.functional import SimpleLazyObject
 
 from vigilancia.bancos import banco_atual, banco_do_usuario, usando_banco, usuario_atual
 from vigilancia.models import AvaliacaoNeurologica, Pessoa, UnidadeSaude
-
-
-@pytest.fixture
-def homologacao() -> Iterator[None]:
-    """Liga a homologação com uma única testadora, a Amanda."""
-    with override_settings(BANCOS_TESTE=["amanda"]):
-        yield
 
 
 def _vindo_de(objeto: Model, banco: str) -> Model:
