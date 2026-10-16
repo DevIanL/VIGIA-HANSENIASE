@@ -59,6 +59,9 @@ cd backend
 ./.venv/Scripts/python.exe manage.py popular_simulacao --zerar
 ./.venv/Scripts/python.exe manage.py popular_simulacao --verificar   # só confere o banco
 docker compose exec backend python manage.py popular_simulacao --zerar
+# Homologação: --db escolhe o banco do testador (aceito também com DEBUG=0)
+./.venv/Scripts/python.exe manage.py popular_simulacao --db=amanda --se-vazio  # só banco novo
+./.venv/Scripts/python.exe manage.py popular_simulacao --db=leo --zerar --sim  # reset do Leo
 
 # Qualidade — rodar a CADA tarefa de backend
 ./.venv/Scripts/python.exe -m ruff check .

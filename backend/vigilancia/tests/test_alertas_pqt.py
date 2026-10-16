@@ -11,6 +11,7 @@ from datetime import date, timedelta
 
 import pytest
 
+from vigilancia.bancos import usando_banco
 from vigilancia.models import ConfirmacaoDiagnostico, Pessoa, RegistroDose, UnidadeSaude
 from vigilancia.tasks import (
     SITUACAO_AMARELO,
@@ -188,3 +189,22 @@ def test_task_resume_a_situacao_da_coorte(
     assert resumo["em_dia"] == 1
     assert resumo["amarelo"] == 1
     assert resumo["vermelho"] == 2
+    assert resumo["bancos_teste"] == {}  # fora da homologação só há o `default`
+
+
+@pytest.mark.django_db(databases=["default", "amanda"])
+def test_task_percorre_o_banco_de_cada_testador(
+    homologacao: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A task não tem requisição, logo não tem banco da vez (ADR 08): sem percorrer
+    # os bancos de teste, o atraso de um paciente da Amanda nunca seria visto.
+    monkeypatch.setattr("vigilancia.tasks.timezone.localdate", lambda: HOJE)
+    with usando_banco("amanda"):
+        unidade = UnidadeSaude.objects.create(nome_unidade="CMPDS", bairro="Centro")
+        criar_tratamento(unidade, "Vermelho da Amanda", dias_desde_dose=35, doses=1)
+
+    resumo = verificar_atrasos_pqt()
+
+    assert resumo["tratamentos_ativos"] == 0
+    amanda = resumo["bancos_teste"]["amanda"]
+    assert (amanda["tratamentos_ativos"], amanda["vermelho"]) == (1, 1)

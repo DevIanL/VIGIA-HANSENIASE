@@ -17,9 +17,11 @@ from datetime import date, timedelta
 from typing import Any, Final
 
 from celery import shared_task
+from django.db import DEFAULT_DB_ALIAS
 from django.db.models import Count, Max
 from django.utils import timezone
 
+from vigilancia.bancos import bancos_de_teste, usando_banco
 from vigilancia.models import ConfirmacaoDiagnostico
 
 logger = logging.getLogger(__name__)
@@ -119,8 +121,19 @@ def verificar_atrasos_pqt() -> dict[str, Any]:
 
     Roda diariamente pelo Celery beat. O retorno é um resumo contável; o detalhe de
     cada paciente vai para o log, que é onde a equipe acompanha a execução.
+
+    Uma task não tem requisição, então não tem banco da vez: ela percorre o
+    `default` e cada banco de teste da homologação (ADR 08). O resumo do `default`
+    fica no nível de cima, como sempre; os dos testadores vão em `bancos_teste`.
     """
-    alertas = levantar_alertas_pqt()
+    resumo = _verificar_no_banco(DEFAULT_DB_ALIAS)
+    resumo["bancos_teste"] = {banco: _verificar_no_banco(banco) for banco in bancos_de_teste()}
+    return resumo
+
+
+def _verificar_no_banco(banco: str) -> dict[str, Any]:
+    with usando_banco(banco):
+        alertas = levantar_alertas_pqt()
     contagem = {
         SITUACAO_EM_DIA: 0,
         SITUACAO_AMARELO: 0,
@@ -130,7 +143,8 @@ def verificar_atrasos_pqt() -> dict[str, Any]:
         contagem[alerta["situacao"]] += 1
 
     logger.info(
-        "[PQT] %s tratamentos ativos | em dia: %s | amarelo: %s | vermelho: %s",
+        "[PQT][%s] %s tratamentos ativos | em dia: %s | amarelo: %s | vermelho: %s",
+        banco,
         len(alertas),
         contagem[SITUACAO_EM_DIA],
         contagem[SITUACAO_AMARELO],
@@ -140,7 +154,8 @@ def verificar_atrasos_pqt() -> dict[str, Any]:
         if alerta["situacao"] == SITUACAO_EM_DIA:
             continue
         logger.warning(
-            "[PQT][%s] %s - %s dias sem dose (dose %s de %s, retorno previsto %s)%s",
+            "[PQT][%s][%s] %s - %s dias sem dose (dose %s de %s, retorno previsto %s)%s",
+            banco,
             alerta["situacao"],
             alerta["paciente"],
             alerta["dias_desde_ultima_dose"],

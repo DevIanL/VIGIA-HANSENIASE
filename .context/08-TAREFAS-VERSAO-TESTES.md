@@ -70,7 +70,7 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
   - **Verificação:** com `BANCOS_TESTE` no `.env` local:
     1. `\l` mostra os três bancos.
     2. Logado como `amanda`, uma ANS é gravada (FK do profissional aceita).
-- [ ] **Tarefa 2.5: Simulação por banco e Celery**
+- [x] **Tarefa 2.5: Simulação por banco e Celery**
   - `popular_simulacao` ganha `--db=<banco>` e `--se-vazio`. A trava de `DEBUG` passa a liberar os
     bancos de teste.
   - A task `verificar_atrasos_pqt` percorre o `default` e cada banco de teste.
