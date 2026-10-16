@@ -159,6 +159,10 @@ tail -f logs/erros_frontend.log      # telas que quebraram no navegador dos test
 docker compose -f docker-compose.homologacao.yml logs -f backend
 ```
 
+O `docker compose logs` guarda só os últimos 30 MB de cada container (3 arquivos de
+10 MB, que giram sozinhos). Os erros ficam inteiros nos arquivos de `logs/`, que não
+giram.
+
 ### Zerar o banco de um testador
 
 Apaga os dados clínicos dele e recria a coorte simulada. As contas não são tocadas.

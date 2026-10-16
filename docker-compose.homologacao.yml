@@ -17,8 +17,18 @@
 #   cima do firewall e exporia a porta sem HTTPS.
 # - Configuracao e segredos vem do .env.homologacao (fora do git).
 # - logs/ na raiz do projeto recebe erros_backend.log e erros_frontend.log.
+# - O log de console de cada container gira em 3 arquivos de 10 MB.
 
 name: vigia-homologacao
+
+# Rotacao do log de console (docker compose logs). Sem isso o json-file do Docker
+# cresce sem limite: o gunicorn grava ali uma linha por requisicao. Mesmo limite do
+# Traefik da VPS. Os erros continuam inteiros em logs/, que nao passa por aqui.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 x-backend: &backend
   build: ./backend
@@ -26,6 +36,7 @@ x-backend: &backend
   volumes:
     - ./logs:/app/logs
   restart: unless-stopped
+  logging: *logging
 
 services:
   db:
@@ -36,6 +47,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     restart: unless-stopped
+    logging: *logging
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -45,6 +57,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *logging
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -103,6 +116,7 @@ services:
     ports:
       - "127.0.0.1:8080:80"
     restart: unless-stopped
+    logging: *logging
     depends_on:
       backend:
         condition: service_healthy
