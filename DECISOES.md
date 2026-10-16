@@ -47,3 +47,48 @@
 - **Contexto:** A decisão D3 previa Postgres e Redis em container com Django e Vite rodando no host, pelo ciclo de feedback mais rápido. O `docker-compose.yml`, porém, declarava também `backend`, `celery-worker`, `celery-beat` e `frontend` — serviços que nunca chegaram a ser exercitados e que, quando testados, não subiam: o proxy do Vite estava fixo em `localhost:8000` (dentro do container, o próprio frontend) e o backend não aplicava migrações antes de servir.
 - **Decisão:** Manter os dois modos, corrigindo o modo completo. `docker compose up` sobe a aplicação inteira; `docker compose up -d db redis` continua sendo o modo recomendado para desenvolver. O alvo do proxy do Vite passa a vir de `VITE_API_PROXY_TARGET`, com `http://localhost:8000` como padrão — quem roda no host não configura nada. As migrações ficam em `backend/entrypoint.sh`, guardadas por `RUN_MIGRATIONS=1`, definido só no serviço `backend` para que worker e beat não disputem a tabela de controle do Django.
 - **Consequência:** Uma máquina nova sobe o sistema inteiro com um comando, sem venv nem Node instalados. O superusuário continua sendo passo manual (`docker compose exec backend python manage.py createsuperuser`): nenhuma credencial é versionada. O escopo é desenvolvimento — imagem de produção (gunicorn, build estático, `DEBUG=0`) fica para um ADR próprio.
+
+## ADR 08: Ambiente de homologação com um banco por testador
+- **Status:** Aprovado
+- **Contexto:**
+  - A equipe de epidemiologia (Amanda, Leo e Monique) vai testar o sistema sozinha, em `https://teste.nodebahia.com.br`.
+  - Cada um precisa testar sem interferir nos outros.
+  - A primeira versão da especificação separava os bancos por perfil clínico: médico, enfermagem e farmácia. Assim, o paciente criado pelo médico não existiria no banco da farmácia, e o bloqueio da farmácia não teria como ser testado, porque depende da validação da enfermagem *no mesmo paciente*.
+  - Além disso, o backend não restringe nada por perfil: os grupos são apenas rótulo na tela.
+  - O ADR 07 deixou a imagem de produção para um ADR próprio.
+- **Decisão:**
+  - **Um banco Postgres por testador**, no mesmo servidor.
+    - `BANCOS_TESTE=amanda,leo,monique` cria os aliases `amanda`, `leo` e `monique` (`vigia_db_<nome>`).
+    - A conta cujo username é igual a um alias usa aquele banco. O superusuário usa o `default`.
+    - Qualquer outra conta recebe 403 e tem o login recusado, em vez de cair no `default` em silêncio.
+    - Com `BANCOS_TESTE` vazio, o desenvolvimento local continua com um banco só.
+  - **Roteamento invisível ao domínio.**
+    - O `TenantMiddleware` guarda o banco da requisição num `ContextVar`. É um `ContextVar`, e não um `threading.local`, porque aninha corretamente dentro de `usando_banco()`.
+    - O `TenantRouter` desvia as consultas.
+    - Os models clínicos não ganham coluna de tenant.
+    - O frontend não escolhe banco.
+  - **Tabelas centrais no `default`.**
+    - Os apps `auth`, `contenttypes`, `sessions` e `admin`, mais `FeedbackTeste` e `RegistroAuditoria`, ficam sempre no `default`.
+    - Os dois modelos novos só existem lá. Os demais são migrados em todos os bancos.
+  - **Espelho de usuários.**
+    - Três fichas guardam `profissional_responsavel` como FK com constraint para `auth_user`, e o Postgres não tem FK entre bancos.
+    - Cada usuário do `default` é copiado, com o mesmo id e senha inutilizável, para cada banco de teste.
+    - A alternativa `db_constraint=False` alteraria os models.
+  - **Código fora de requisição declara o banco.**
+    - Todo `transaction.atomic()` usa `using=`.
+    - O Celery e os comandos usam `usando_banco()`.
+    - Os `RunPython` usam o banco do `schema_editor`.
+  - **A coorte é populada uma vez.**
+    - O deploy só popula banco vazio (`popular_simulacao --se-vazio`).
+    - Zerar é comando explícito.
+  - **Exceção à D6.** O roteamento ganha testes automáticos, porque o vazamento de dados entre testadores seria uma falha silenciosa: a tela parece certa e mostra o banco errado.
+  - **Imagem de produção.**
+    - O backend roda com gunicorn e WhiteNoise.
+    - O frontend é compilado e entregue por `nginx:alpine`, que também faz o proxy de `/api/`.
+    - O Nginx da VPS termina o TLS (Certbot) e encaminha para `127.0.0.1:8080`.
+    - Tudo fica num `docker-compose.homologacao.yml` próprio, que não publica as portas do Postgres e do Redis. O `docker-compose.yml` continua sendo o de desenvolvimento.
+- **Consequência:**
+  - Cada testador percorre a jornada inteira no próprio banco, e um deploy novo não apaga o que eles registraram.
+  - Feedback e auditoria convergem para um painel único (admin do Django).
+  - Cada testador novo exige três passos: o nome em `BANCOS_TESTE`, uma conta com o mesmo username e um restart. O `preparar_bancos`, chamado pelo `entrypoint.sh`, cria e migra o banco que faltar.
+  - Fica a disciplina de nunca abrir transação nem rodar consulta fora de requisição sem declarar o banco.

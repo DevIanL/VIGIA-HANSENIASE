@@ -84,8 +84,9 @@ está ocupada por outro container nesta máquina.
 ```
 VIGIA-HANSENIASE/
 ├── .context/          Especificação: stack, minimundo clínico, dicionário de dados,
-│                      dados obrigatórios por etapa (04-DADOS-POR-ETAPA.md)
-├── DECISOES.md        ADRs 01–06
+│                      dados obrigatórios por etapa (04-DADOS-POR-ETAPA.md) e a
+│                      versão de testes (06–08; o roteiro dela vive no 08)
+├── DECISOES.md        ADRs 01–08
 ├── TASK.md            Roteiro de execução (14 tarefas em 4 fases)
 ├── backend/
 │   ├── core/          Projeto Django: settings.py, urls.py, celery.py
@@ -105,8 +106,9 @@ VIGIA-HANSENIASE/
 | D3 | Ambiente dev | Postgres + Redis em Docker; Django e Vite rodando local. O ADR 07 acrescenta um segundo modo: `docker compose up` sobe a aplicação inteira em container |
 | D4 | Autenticação | `django.contrib.auth.User` + Groups por perfil; DRF `SessionAuthentication` |
 | D5 | Ritmo | Aprovação do usuário **por tarefa** do `TASK.md` |
-| D6 | Testes | `pytest-django` apenas nas 4 regras clínicas críticas |
+| D6 | Testes | `pytest-django` apenas nas 4 regras clínicas críticas — exceção: o roteamento entre bancos (ADR 08) |
 | D7 | App Django | `vigilancia` |
+| D9 | Homologação | Um banco Postgres por testador (`BANCOS_TESTE`), conta = nome do banco, tabelas centrais no `default` e usuários espelhados (ADR 08). Roteiro em `.context/08` |
 
 **Perfis (Groups do Django):** Médico, Enfermagem, Farmácia, Serviço Social, Fisioterapia.
 
