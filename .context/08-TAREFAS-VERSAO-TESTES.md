@@ -166,7 +166,7 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
     5. limpa as imagens órfãs.
     As migrações e a criação dos bancos rodam sozinhas no `entrypoint.sh` (`preparar_bancos`).
     O `--se-vazio` só popula banco novo, para que o deploy preserve os testes em andamento.
-- [ ] **Tarefa 5.4: Validação de ponta a ponta**
+- [x] **Tarefa 5.4: Validação de ponta a ponta**
   - Acessar `https://teste.nodebahia.com.br` e confirmar que `http://` redireciona para HTTPS.
   - Entrar como Amanda e alterar dados de um paciente. Entrar como Leo e confirmar que nada mudou
     para ele.
