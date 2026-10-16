@@ -24,7 +24,7 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
 
 ## FASE 1: Infraestrutura (executada pelo usuário)
 
-- [ ] **Tarefa 1.1: DNS do subdomínio**
+- [x] **Tarefa 1.1: DNS do subdomínio**
   - Criar, no painel de DNS de `nodebahia.com.br`, um registro `A` com nome `teste`, apontando para
     o IP público da VPS.
   - **Verificação:** `nslookup teste.nodebahia.com.br` devolve o IP da VPS.
@@ -144,7 +144,7 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
     * volumes nomeados;
     * `logs/` montado fora do container.
   - **Verificação:** o compose roda inteiro em `http://localhost:8080` (login, feedback e admin).
-- [ ] **Tarefa 5.3: Servidor e script de deploy**
+- [x] **Tarefa 5.3: Servidor e script de deploy**
   - `deploy/nginx/teste.nodebahia.com.br.conf`: Nginx da VPS com proxy para `127.0.0.1:8080`.
   - Passo a passo:
     1. Instalar Docker, Nginx e Certbot.
@@ -153,18 +153,15 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
     4. Criar o `.env` a partir do example.
     5. `createsuperuser`.
     6. Criar as contas `amanda`, `leo` e `monique` no admin.
-  - Criar a branch `homologacao`.
-  - Criar `deploy.sh` na raiz e dar permissão com `chmod +x deploy.sh`:
-    ```bash
-    #!/usr/bin/env bash
-    set -euo pipefail
-    git pull origin homologacao
-    docker compose -f docker-compose.homologacao.yml up -d --build --remove-orphans --wait
-    for banco in amanda leo monique; do
-        docker compose -f docker-compose.homologacao.yml exec -T backend \
-            python manage.py popular_simulacao --db="$banco" --se-vazio
-    done
-    ```
+  - O passo a passo completo fica em `deploy/README.md`.
+  - Criar a branch `homologacao`. Uma versão é publicada com `git push origin main:homologacao`.
+  - Criar `deploy.sh` na raiz, executável. Ele:
+    1. recusa rodar sem `.env.homologacao` ou fora da branch `homologacao`;
+    2. faz `git pull --ff-only`;
+    3. roda `up -d --build --remove-orphans --wait`;
+    4. popula com `--se-vazio` cada banco listado em `BANCOS_TESTE`, lido do próprio
+       `.env.homologacao`;
+    5. limpa as imagens órfãs.
     As migrações e a criação dos bancos rodam sozinhas no `entrypoint.sh` (`preparar_bancos`).
     O `--se-vazio` só popula banco novo, para que o deploy preserve os testes em andamento.
 - [ ] **Tarefa 5.4: Validação de ponta a ponta**

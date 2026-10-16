@@ -51,6 +51,8 @@ docker compose exec backend python manage.py createsuperuser
 docker compose -f docker-compose.homologacao.yml up -d --build --wait
 docker compose -f docker-compose.homologacao.yml exec backend python manage.py createsuperuser
 docker compose -f docker-compose.homologacao.yml down        # preserva os dados (volume)
+# No servidor: ./deploy.sh (pull da branch homologacao + up + popula só banco vazio).
+# Publicar uma versão: git push origin main:homologacao. Passo a passo em deploy/README.md.
 
 # Backend
 cd backend
@@ -104,6 +106,8 @@ VIGIA-HANSENIASE/
 │                      dados obrigatórios por etapa (04-DADOS-POR-ETAPA.md) e a
 │                      versão de testes (06–08; o roteiro dela vive no 08)
 ├── DECISOES.md        ADRs 01–08
+├── deploy/            Versão de testes: nginx da VPS e o passo a passo do servidor
+├── deploy.sh          Atualiza a versão de testes no servidor
 ├── TASK.md            Roteiro de execução (14 tarefas em 4 fases)
 ├── backend/
 │   ├── core/          Projeto Django: settings.py, urls.py, celery.py
