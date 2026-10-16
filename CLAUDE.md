@@ -172,6 +172,14 @@ VIGIA-HANSENIASE/
   `as const` + union types para os domínios.
 - **Tailwind v3** — o ADR 05 trava nessa versão de propósito; não migrar para a v4.
 - Os tipos em `src/types/` espelham o contrato do DRF.
+- **A sessão vale por aba** (`src/sessao.ts`). Uma marca em `sessionStorage` diz que o
+  login foi feito nesta aba: sobrevive ao F5 e morre com a aba. No boot, um cookie que
+  ainda abre sessão sem essa marca é encerrado no servidor (`DELETE /api/sessao/`) e a
+  aba vai ao login. Assim ninguém entra na conta do último profissional do computador.
+  Qualquer 401/403 numa consulta ou gravação volta ao login pelos caches do `main.tsx`.
+  Não guarde a sessão em `localStorage`, que sobrevive à aba. No backend,
+  `SESSION_EXPIRE_AT_BROWSER_CLOSE` cobre o `/admin/`, que divide o mesmo cookie: abrir
+  o sistema numa aba nova também encerra o admin aberto naquele navegador.
 - **Versão de testes:** o botão flutuante de feedback (`componentes/BotaoFeedback.tsx`) só
   existe quando `VITE_ENABLE_FEEDBACK === "true"`. O valor é `false` em `.env.development`
   e `true` em `.env.production`, que vale para o `npm run build`. Para vê-lo no dev, crie

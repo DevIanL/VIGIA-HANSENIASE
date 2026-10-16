@@ -4,6 +4,9 @@
  * Decide entre login e sistema a partir da sessão, que é consultada uma vez no boot.
  * Essa chamada também é o que planta o cookie `csrftoken` no browser — por isso ela
  * acontece antes de qualquer tela, e não dentro do formulário de login.
+ *
+ * Toda aba nova começa no login, mesmo que o cookie ainda abra uma sessão
+ * (`sessaoDestaAba`).
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -28,6 +31,13 @@ import { Recepcao } from "./paginas/Recepcao";
 import { SelecaoPaciente } from "./paginas/SelecaoPaciente";
 import { TriagemEdicao } from "./paginas/TriagemEdicao";
 import { TriagemNova } from "./paginas/TriagemNova";
+import {
+  abaJaEntrou,
+  irParaInicio,
+  marcarEntradaNaAba,
+  SESSAO_DESLOGADA,
+  voltarAoLogin,
+} from "./sessao";
 import type { ISessao } from "./types";
 
 /**
@@ -48,16 +58,24 @@ const TELA_DA_AVALIACAO: Record<CaminhoAvaliacao, () => React.ReactNode> = {
 };
 
 /**
- * Todo login abre na tela de início.
+ * A sessão como esta aba deve vê-la.
  *
- * O `BrowserRouter` só existe com a sessão aberta: ao sair ele é desmontado, mas a URL
- * fica no navegador, e no login seguinte ele remontaria lendo essa URL — reabrindo a
- * última tela (possivelmente o prontuário do paciente do usuário anterior). Trocar a
- * URL antes de montá-lo faz o novo turno começar sempre em `/`. `replaceState` evita
- * que o "voltar" do navegador leve de novo à tela antiga.
+ * Se o cookie ainda abre uma sessão, mas o login não foi feito nesta aba (aba nova ou
+ * navegador reaberto), ela é de outra hora ou de outra pessoa: é encerrada no servidor
+ * e a aba vai ao login. Encerrar, e não só esconder, faz a aba antiga também cair no
+ * login na próxima requisição, em vez de seguir agindo em nome de quem entrar aqui.
+ *
+ * O GET vem antes do DELETE porque é ele que planta o `csrftoken` que o DELETE exige.
  */
-function irParaInicio() {
-  window.history.replaceState(null, "", "/");
+async function sessaoDestaAba(): Promise<ISessao> {
+  const atual = await apiSessao.atual();
+  if (!atual.autenticado || abaJaEntrou()) return atual;
+  try {
+    await apiSessao.sair();
+  } catch {
+    // A tela vai ao login do mesmo jeito, e o próximo login substitui a sessão.
+  }
+  return SESSAO_DESLOGADA;
 }
 
 function Centralizado({ children }: { children: React.ReactNode }) {
@@ -72,7 +90,7 @@ export default function App() {
   const cliente = useQueryClient();
   const consulta = useQuery({
     queryKey: ["sessao"],
-    queryFn: apiSessao.atual,
+    queryFn: sessaoDestaAba,
     retry: false,
   });
 
@@ -103,27 +121,11 @@ export default function App() {
 
   const sessao = consulta.data;
 
-  /**
-   * Volta ao login sem recarregar a página.
-   *
-   * `cliente.clear()` não serve: apaga o cache sem notificar o `useQuery` acima, que
-   * continua segurando a sessão autenticada. Gravar a sessão deslogada re-renderiza
-   * o App; o resto do cache é descartado para o próximo usuário não ver dados do anterior.
-   */
-  function aoSair() {
-    irParaInicio();
-    cliente.setQueryData<ISessao>(["sessao"], {
-      autenticado: false,
-      usuario: null,
-      perfis: [],
-    });
-    cliente.removeQueries({ predicate: (q) => q.queryKey[0] !== "sessao" });
-  }
-
   if (!sessao.autenticado) {
     return (
       <Login
         aoEntrar={(nova: ISessao) => {
+          marcarEntradaNaAba();
           irParaInicio();
           cliente.setQueryData(["sessao"], nova);
         }}
@@ -135,7 +137,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route
-          element={<Layout sessao={sessao} aoSair={aoSair} />}
+          element={<Layout sessao={sessao} aoSair={() => voltarAoLogin(cliente)} />}
         >
           <Route index element={<Inicio sessao={sessao} />} />
           <Route

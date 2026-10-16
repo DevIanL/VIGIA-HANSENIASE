@@ -214,6 +214,12 @@ COOKIES_SEGUROS = _env_bool("DJANGO_COOKIES_SEGUROS", not DEBUG)
 SESSION_COOKIE_SECURE = COOKIES_SEGUROS
 CSRF_COOKIE_SECURE = COOKIES_SEGUROS
 
+# O cookie de sessao nao leva data de validade: morre ao fechar o navegador, em vez
+# de durar as 2 semanas do padrao e abrir o sistema na conta do ultimo profissional
+# daquele computador. O frontend vai alem e exige login a cada aba (frontend/src/
+# sessao.ts); isto cobre o que nao passa por ele: o /admin/ e a API chamada direto.
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+
 SILENCED_SYSTEM_CHECKS = [
     # O redirecionamento 80 -> 443 e do nginx (regra 1.1 do .context/07). Repeti-lo
     # no Django criaria um laco infinito no dia em que o cabecalho do proxy faltasse.
