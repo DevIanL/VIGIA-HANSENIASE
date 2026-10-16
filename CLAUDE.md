@@ -217,6 +217,10 @@ Medido na Tarefa 2.1 com dados reais, não presumido:
   autenticação. Uma conta sem banco recebe 403 (`codigo: "sem_banco_de_teste"`), e o
   `POST /api/sessao/` recusa o login dela. O `GET /api/sessao/` devolve `banco`: o nome do
   banco na homologação, `null` fora dela.
+- **`FeedbackTeste` e `RegistroAuditoria` só existem no `default`.** São tabelas da
+  homologação, fora do dicionário de dados, e o router as cria só lá. São lidas no admin,
+  o painel do desenvolvedor: o feedback é só leitura, com `resolvido` editável na lista, e
+  a auditoria é só leitura.
 - **O pytest usa `core/settings_testes.py`:** o projeto mais um banco `amanda` fixo para os
   testes de roteamento, que só é criado quando um teste pede
   `django_db(databases=[..., "amanda"])`. Lá `BANCOS_TESTE` fica vazio mesmo que o `.env`

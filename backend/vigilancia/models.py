@@ -1354,3 +1354,95 @@ class AtendimentoMultidisciplinar(ModeloNormalizado):
             self.especialidade, self.dados_atendimento
         )
         super().save(*args, **kwargs)
+
+
+# --- Homologação (ADR 08) ---------------------------------------------------
+# Os dois modelos abaixo vivem só no banco `default`, qualquer que seja o banco do
+# testador que os gerou (`vigilancia/routers.py`): é o painel único em que o
+# desenvolvedor lê o que veio de todos os bancos. Nenhuma ficha clínica aponta
+# para eles.
+
+
+class FeedbackTeste(ModeloNormalizado):
+    """Relato de um testador da homologação, enviado pelo botão flutuante da tela.
+
+    O testador escolhe o tipo e escreve a mensagem; a tela anexa a rota em que ele
+    estava. Usuário e banco são preenchidos pelo servidor, nunca pelo cliente.
+    """
+
+    class Tipo(models.TextChoices):
+        ERRO = "ERRO", "Erro"
+        SUGESTAO = "SUGESTAO", "Sugestão"
+        DUVIDA = "DUVIDA", "Dúvida"
+
+    id_feedback = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tipo = models.CharField("tipo", max_length=10, choices=Tipo.choices)
+    mensagem = models.TextField("mensagem")
+    rota_atual = models.CharField("tela", max_length=300)
+    # Nome do alias, não chave estrangeira: o banco é configuração, não tabela.
+    banco = models.CharField("banco de testes", max_length=63)
+    criado_em = models.DateTimeField("enviado em", auto_now_add=True)
+    resolvido = models.BooleanField("resolvido", default=False)
+
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="feedbacks_teste",
+        verbose_name="testador",
+    )
+
+    NORMALIZACAO = {"mensagem": normalizar_texto_livre}
+
+    class Meta:
+        db_table = "feedback_teste"
+        verbose_name = "Feedback de Teste"
+        verbose_name_plural = "Feedbacks de Teste"
+        ordering = ("-criado_em",)
+
+    def __str__(self) -> str:
+        return f"{self.get_tipo_display()} de {self.usuario} em {self.rota_atual}"
+
+
+class RegistroAuditoria(models.Model):
+    """Trilha de quem criou, alterou ou apagou registros clínicos na homologação.
+
+    Gravada pelos signals de `vigilancia/signals.py`, só para ações de usuário
+    autenticado. `detalhes` guarda o retrato dos campos do registro naquele momento.
+    """
+
+    class Acao(models.TextChoices):
+        CREATED = "CREATED", "Criação"
+        UPDATED = "UPDATED", "Alteração"
+        DELETED = "DELETED", "Exclusão"
+
+    id_registro_auditoria = models.UUIDField(
+        primary_key=True, default=uuid.uuid4, editable=False
+    )
+    acao = models.CharField("ação", max_length=10, choices=Acao.choices)
+    modelo = models.CharField("modelo", max_length=100)
+    # Texto, e não UUID: a trilha guarda o id de qualquer modelo, seja qual for o tipo.
+    id_registro = models.CharField("id do registro", max_length=64)
+    detalhes = models.JSONField("detalhes", default=dict, blank=True)
+    banco = models.CharField("banco", max_length=63)
+    criado_em = models.DateTimeField("registrado em", auto_now_add=True)
+
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="registros_auditoria",
+        null=True,
+        blank=True,
+        verbose_name="usuário",
+    )
+
+    class Meta:
+        db_table = "registro_auditoria"
+        verbose_name = "Registro de Auditoria"
+        verbose_name_plural = "Registros de Auditoria"
+        ordering = ("-criado_em",)
+        indexes = (
+            models.Index(fields=("modelo", "id_registro"), name="auditoria_registro_idx"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.get_acao_display()} de {self.modelo} {self.id_registro}"

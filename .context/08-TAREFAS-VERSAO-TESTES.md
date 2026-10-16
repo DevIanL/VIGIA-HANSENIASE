@@ -82,7 +82,7 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
 
 ## FASE 3: Observabilidade, Feedback e Auditoria
 
-- [ ] **Tarefa 3.1: Modelos de Feedback e Auditoria**
+- [x] **Tarefa 3.1: Modelos de Feedback e Auditoria**
   - Criar `FeedbackTeste` e `RegistroAuditoria`, só no `default`, e registrá-los no admin (o painel
     do desenvolvedor).
   - **Verificação:** as tabelas existem no `default` e não existem em `vigia_db_amanda`.

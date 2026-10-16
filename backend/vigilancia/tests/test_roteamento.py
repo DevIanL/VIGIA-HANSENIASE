@@ -18,13 +18,13 @@ from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import Group, User
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.sessions.models import Session
-from django.db import router
+from django.db import connections, router
 from django.db.models import Model
 from django.test import Client
 from django.utils.functional import SimpleLazyObject
 
 from vigilancia.bancos import banco_atual, banco_do_usuario, usando_banco, usuario_atual
-from vigilancia.models import AvaliacaoNeurologica, Pessoa, UnidadeSaude
+from vigilancia.models import AvaliacaoNeurologica, FeedbackTeste, Pessoa, UnidadeSaude
 
 
 def _vindo_de(objeto: Model, banco: str) -> Model:
@@ -172,6 +172,29 @@ def test_gravacao_cai_so_no_banco_da_vez() -> None:
     # Fora do contexto, a pessoa lida no banco da Amanda leva a unidade junto.
     pessoa = Pessoa.objects.using("amanda").get()
     assert pessoa.unidade.nome_unidade == "CMPDS"
+
+
+@pytest.mark.django_db(databases=["default", "amanda"])
+def test_tabelas_de_feedback_e_auditoria_so_existem_no_default() -> None:
+    # O banco `amanda` dos testes foi migrado pelo router, como o `preparar_bancos` faz.
+    for tabela in ("feedback_teste", "registro_auditoria"):
+        assert tabela in connections["default"].introspection.table_names()
+        assert tabela not in connections["amanda"].introspection.table_names()
+
+
+@pytest.mark.django_db(databases=["default", "amanda"])
+def test_feedback_gravado_no_contexto_do_testador_cai_no_default() -> None:
+    amanda = User.objects.create_user("amanda", password="x")
+    with usando_banco("amanda", amanda):
+        FeedbackTeste.objects.create(
+            tipo=FeedbackTeste.Tipo.ERRO,
+            mensagem="Botão não responde",
+            rota_atual="/farmacia",
+            banco="amanda",
+            usuario=amanda,
+        )
+
+    assert FeedbackTeste.objects.using("default").count() == 1
 
 
 # --- Requisição (TenantMiddleware e sessão) ---------------------------------

@@ -8,6 +8,7 @@ da Fase 4 — o admin não substitui as telas, que é onde moram as regras clín
 from __future__ import annotations
 
 from django.contrib import admin
+from django.http import HttpRequest
 
 from vigilancia.models import (
     AcompanhamentoPosAlta,
@@ -16,12 +17,14 @@ from vigilancia.models import (
     AvaliacaoClinica,
     AvaliacaoNeurologica,
     ConfirmacaoDiagnostico,
+    FeedbackTeste,
     InvestigacaoLaboratorial,
     Lesao,
     MonitoramentoContato,
     Pessoa,
     PossuiContato,
     ReacaoHansenica,
+    RegistroAuditoria,
     RegistroDose,
     UnidadeSaude,
     ValidacaoPlanejamentoFamiliar,
@@ -172,3 +175,54 @@ class AtendimentoMultidisciplinarAdmin(admin.ModelAdmin[AtendimentoMultidiscipli
     list_display = ("pessoa", "especialidade", "data_atendimento", "profissional_responsavel")
     list_filter = ("especialidade",)
     search_fields = ("pessoa__nome_completo",)
+
+
+# --- Homologação (ADR 08): o painel do desenvolvedor ------------------------
+
+
+@admin.register(FeedbackTeste)
+class FeedbackTesteAdmin(admin.ModelAdmin[FeedbackTeste]):
+    """Os relatos dos testadores, de todos os bancos, num lugar só.
+
+    O relato é do testador: só o `resolvido` é editável, direto na lista.
+    """
+
+    list_display = ("criado_em", "tipo", "usuario", "banco", "rota_atual", "resumo", "resolvido")
+    list_display_links = ("criado_em",)
+    list_editable = ("resolvido",)
+    list_filter = ("resolvido", "tipo", "banco", "usuario")
+    search_fields = ("mensagem", "rota_atual")
+    date_hierarchy = "criado_em"
+    readonly_fields = ("tipo", "mensagem", "rota_atual", "banco", "usuario", "criado_em")
+
+    @admin.display(description="mensagem")
+    def resumo(self, feedback: FeedbackTeste) -> str:
+        texto = feedback.mensagem
+        return texto if len(texto) <= 80 else f"{texto[:77]}..."
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        # Feedback nasce do botão na tela, que anexa a rota e o banco.
+        return False
+
+
+@admin.register(RegistroAuditoria)
+class RegistroAuditoriaAdmin(admin.ModelAdmin[RegistroAuditoria]):
+    """Trilha de auditoria: só leitura. Uma trilha editável não provaria nada."""
+
+    list_display = ("criado_em", "acao", "modelo", "id_registro", "usuario", "banco")
+    list_filter = ("acao", "modelo", "banco", "usuario")
+    search_fields = ("id_registro",)
+    date_hierarchy = "criado_em"
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(
+        self, request: HttpRequest, obj: RegistroAuditoria | None = None
+    ) -> bool:
+        return False
+
+    def has_delete_permission(
+        self, request: HttpRequest, obj: RegistroAuditoria | None = None
+    ) -> bool:
+        return False
