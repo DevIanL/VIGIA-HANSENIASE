@@ -45,6 +45,13 @@ docker compose exec backend python manage.py createsuperuser
 # credencial é versionada neste repositório.
 # Os dois modos disputam as portas 8000 e 5173 — não rode os dois ao mesmo tempo.
 
+# Versão de testes (ADR 08) — compose próprio, projeto `vigia-homologacao`, sem
+# portas de Postgres/Redis e com o frontend só em 127.0.0.1:8080. Lê .env.homologacao
+# (copiado de .env.homologacao.example; fora do git). Pode rodar junto com o dev.
+docker compose -f docker-compose.homologacao.yml up -d --build --wait
+docker compose -f docker-compose.homologacao.yml exec backend python manage.py createsuperuser
+docker compose -f docker-compose.homologacao.yml down        # preserva os dados (volume)
+
 # Backend
 cd backend
 ./.venv/Scripts/python.exe manage.py runserver
@@ -84,7 +91,8 @@ interface navegável do DRF entre primeiro em `/api-auth/login/`. Crie o usuári
 `manage.py createsuperuser` — nenhuma credencial é versionada neste repositório.
 
 **Portas:** backend `8000`, frontend `5173`, Postgres `5432`, Redis **`6380`** no host — a 6379 já
-está ocupada por outro container nesta máquina.
+está ocupada por outro container nesta máquina. A versão de testes usa só `127.0.0.1:8080`
+(nginx do frontend, que repassa `/api`, `/admin` e `/static` ao gunicorn).
 
 ---
 

@@ -1,0 +1,100 @@
+# VigiaHanseniase - versao de testes no servidor (ADR 08; .context/08, Tarefa 5.2)
+#
+#   cp .env.homologacao.example .env.homologacao     # e troque os valores TROQUE
+#   docker compose -f docker-compose.homologacao.yml up -d --build
+#
+# O que muda em relacao ao docker-compose.yml (desenvolvimento):
+# - Nome de projeto proprio: nunca divide volume nem rede com o ambiente de dev.
+# - Postgres e Redis NAO publicam porta: so os containers falam com eles.
+# - O backend roda gunicorn com DEBUG=0, sem bind mount do codigo: o que roda e a
+#   imagem construida, nao a pasta de quem desenvolve.
+# - O frontend e o React compilado num nginx, publicado so em 127.0.0.1:8080, para
+#   o nginx da VPS (com o TLS) encaminhar. Em todas as interfaces, o Docker passaria
+#   por cima do firewall (ufw) e exporia a porta sem HTTPS.
+# - Configuracao e segredos vem do .env.homologacao (fora do git).
+# - logs/ na raiz do projeto recebe erros_backend.log e erros_frontend.log.
+
+name: vigia-homologacao
+
+x-backend: &backend
+  build: ./backend
+  env_file: .env.homologacao
+  volumes:
+    - ./logs:/app/logs
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:15-alpine
+    # Le POSTGRES_DB/USER/PASSWORD do mesmo arquivo do Django: o usuario e o banco
+    # sao criados na primeira subida; os bancos dos testadores, pelo preparar_bancos.
+    env_file: .env.homologacao
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    <<: *backend
+    # 3 workers sincronos bastam para tres testadores. O access log vai para o
+    # console (docker compose logs backend); os erros, tambem para logs/.
+    command: gunicorn core.wsgi -b 0.0.0.0:8000 -w 3 --access-logfile -
+    environment:
+      # Unico servico que prepara os bancos: cria os de BANCOS_TESTE, migra todos e
+      # espelha os usuarios (backend/entrypoint.sh -> preparar_bancos).
+      RUN_MIGRATIONS: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # A porta so escuta depois do preparar_bancos: "escutando" = bancos prontos.
+      test:
+        - CMD-SHELL
+        - python -c "import socket; socket.create_connection(('127.0.0.1', 8000), 5).close()"
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 60s
+
+  celery-worker:
+    <<: *backend
+    command: celery -A core worker -l info
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  celery-beat:
+    <<: *backend
+    command: celery -A core beat -l info
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.homologacao
+    ports:
+      - "127.0.0.1:8080:80"
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

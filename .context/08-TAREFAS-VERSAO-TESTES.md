@@ -135,7 +135,7 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
     `backend/`, porque é entregue pelo compose ao Postgres, ao backend e ao Celery, e
     porque nunca pode entrar no contexto de build da imagem.
   - **Verificação:** `manage.py check --deploy` com `DEBUG=0`.
-- [ ] **Tarefa 5.2: Frontend de produção e compose de homologação**
+- [x] **Tarefa 5.2: Frontend de produção e compose de homologação**
   - `frontend/Dockerfile.homologacao`: build estático + `nginx:alpine`.
   - `frontend/nginx.conf`: SPA e proxy de `/api/`, `/api-auth/`, `/admin/` e `/static/`.
   - `docker-compose.homologacao.yml`:
