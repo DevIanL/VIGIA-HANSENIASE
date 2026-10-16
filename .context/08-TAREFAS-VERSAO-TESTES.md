@@ -95,7 +95,7 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
   - `POST /api/feedbacks/`: só criação; usuário e banco vêm do servidor.
   - `POST /api/logs/frontend/`: grava o relato de exceção do cliente no arquivo de log.
   - **Verificação:** pytest mostra o feedback da Amanda gravado no `default` com `banco="amanda"`.
-- [ ] **Tarefa 3.4: Trilha de auditoria com Signals**
+- [x] **Tarefa 3.4: Trilha de auditoria com Signals**
   - Criar `vigilancia/signals.py`, com `post_save` e `post_delete` de `Pessoa`, `RegistroDose` e
     `AvaliacaoNeurologica`.
   - Gravar com `.using("default")` em `transaction.on_commit`, apenas quando houver usuário no

@@ -222,6 +222,12 @@ Medido na Tarefa 2.1 com dados reais, não presumido:
   - `erros_backend.log` recebe todo ERROR do processo web, inclusive os 500 com traceback;
   - `erros_frontend.log` recebe o que chega em `/api/logs/frontend/`.
   O console (o `docker compose logs`) mostra de WARNING para cima, com ou sem `DEBUG`.
+- **Trilha de auditoria** (`vigilancia/signals.py`):
+  - criar, alterar ou apagar `Pessoa`, `RegistroDose` ou `AvaliacaoNeurologica` grava um
+    `RegistroAuditoria` no `default`, com a conta, o banco e um retrato dos campos;
+  - só ação de usuário (comando e task não entram) e só depois do commit do banco do
+    testador;
+  - para auditar outro modelo, acrescente-o a `MODELOS_AUDITADOS`.
 - **`FeedbackTeste` e `RegistroAuditoria` só existem no `default`.** São tabelas da
   homologação, fora do dicionário de dados, e o router as cria só lá. São lidas no admin,
   o painel do desenvolvedor: o feedback é só leitura, com `resolvido` editável na lista, e
