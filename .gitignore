@@ -4,6 +4,9 @@ __pycache__/
 *.py[cod]
 *.sqlite3
 backend/.env
+backend/staticfiles/
+# Configuracao real do servidor de homologacao (o modelo versionado e o .example)
+.env.homologacao
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/

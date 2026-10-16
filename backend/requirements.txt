@@ -6,6 +6,11 @@ django-filter
 psycopg2-binary
 python-dotenv
 
+# --- Servidor da versao de testes (ADR 08) ---
+# gunicorn no lugar do runserver; WhiteNoise serve os estaticos do admin e do DRF.
+gunicorn
+whitenoise
+
 # --- Motor de alertas assincrono (ADR 04) ---
 celery
 redis

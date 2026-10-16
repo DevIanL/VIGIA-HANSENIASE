@@ -237,6 +237,14 @@ Medido na Tarefa 2.1 com dados reais, não presumido:
   homologação, fora do dicionário de dados, e o router as cria só lá. São lidas no admin,
   o painel do desenvolvedor: o feedback é só leitura, com `resolvido` editável na lista, e
   a auditoria é só leitura.
+- **Com `DJANGO_DEBUG=0` (homologação):**
+  - o backend recusa a `SECRET_KEY` de desenvolvimento;
+  - liga o WhiteNoise, que serve os estáticos do `collectstatic` feito no build da imagem;
+  - confia no `X-Forwarded-Proto` do nginx;
+  - marca os cookies como `Secure` (desligável com `DJANGO_COOKIES_SEGUROS=0` para testar em
+    http).
+  `CSRF_TRUSTED_ORIGINS` tem variável própria. O modelo do `.env` do servidor é
+  `.env.homologacao.example`, na raiz.
 - **O pytest usa `core/settings_testes.py`:** o projeto mais um banco `amanda` fixo para os
   testes de roteamento, que só é criado quando um teste pede
   `django_db(databases=[..., "amanda"])`. Lá `BANCOS_TESTE` fica vazio mesmo que o `.env`

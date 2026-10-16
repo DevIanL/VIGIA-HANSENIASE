@@ -126,12 +126,14 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
 
 ## FASE 5: Produção, Deploy e Homologação Final
 
-- [ ] **Tarefa 5.1: Backend de produção**
+- [x] **Tarefa 5.1: Backend de produção**
   - Acrescentar `gunicorn` e `whitenoise`.
   - Arquivos estáticos (`collectstatic` na imagem).
   - Proxy HTTPS (`SECURE_PROXY_SSL_HEADER`), cookies seguros e `CSRF_TRUSTED_ORIGINS` próprio.
   - Recusa da `SECRET_KEY` insegura.
-  - Criar `backend/.env.homologacao.example`, sem segredos.
+  - Criar `.env.homologacao.example` na raiz, sem segredos. Fica na raiz, e não em
+    `backend/`, porque é entregue pelo compose ao Postgres, ao backend e ao Celery, e
+    porque nunca pode entrar no contexto de build da imagem.
   - **Verificação:** `manage.py check --deploy` com `DEBUG=0`.
 - [ ] **Tarefa 5.2: Frontend de produção e compose de homologação**
   - `frontend/Dockerfile.homologacao`: build estático + `nginx:alpine`.

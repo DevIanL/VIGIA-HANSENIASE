@@ -50,6 +50,14 @@ SECRET_KEY = os.environ.get(
 
 DEBUG = _env_bool("DJANGO_DEBUG", True)
 
+# Com DEBUG desligado o servidor esta exposto (homologacao, ADR 08): a chave de
+# desenvolvimento, que esta no repositorio, assinaria sessoes que qualquer um forja.
+if not DEBUG and SECRET_KEY.startswith("django-insecure"):
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY: com DJANGO_DEBUG=0 a chave de desenvolvimento e recusada. "
+        'Gere uma com: python -c "import secrets; print(secrets.token_urlsafe(50))"'
+    )
+
 ALLOWED_HOSTS = _env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
 
@@ -84,6 +92,13 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# Sem DEBUG nao ha runserver servindo os estaticos do admin e do DRF: o WhiteNoise
+# os entrega a partir do STATIC_ROOT (gerado pelo collectstatic na imagem). Logo
+# depois do SecurityMiddleware, como a documentacao dele pede. No desenvolvimento
+# fica de fora, e o runserver continua servindo direto das apps.
+if not DEBUG:
+    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
 
 ROOT_URLCONF = "core.urls"
 
@@ -180,7 +195,33 @@ REST_FRAMEWORK = {
 
 CORS_ALLOWED_ORIGINS = _env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
 CORS_ALLOW_CREDENTIALS = True
-CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
+# Variavel propria: na homologacao frontend e API dividem o mesmo endereco, e o
+# CORS deixa de importar, mas a origem HTTPS ainda precisa ser confiavel no CSRF.
+CSRF_TRUSTED_ORIGINS = _env_list("CSRF_TRUSTED_ORIGINS", ",".join(CORS_ALLOWED_ORIGINS))
+
+
+# --- Producao atras de proxy HTTPS (ADR 08) --------------------------------
+# Na homologacao o TLS termina no nginx da VPS, e o Django so recebe HTTP. O
+# cabecalho X-Forwarded-Proto, que o nginx preenche, diz que a origem era HTTPS;
+# sem isso a checagem de origem do CSRF recusaria todo POST. So vale sem DEBUG:
+# o backend da homologacao nao publica porta, entao so o nginx chega a ele.
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Cookies de sessao e CSRF so trafegam por HTTPS. Desligavel para testar o compose
+# de homologacao em http://localhost:8080 (DJANGO_COOKIES_SEGUROS=0).
+COOKIES_SEGUROS = _env_bool("DJANGO_COOKIES_SEGUROS", not DEBUG)
+SESSION_COOKIE_SECURE = COOKIES_SEGUROS
+CSRF_COOKIE_SECURE = COOKIES_SEGUROS
+
+SILENCED_SYSTEM_CHECKS = [
+    # O redirecionamento 80 -> 443 e do nginx (regra 1.1 do .context/07). Repeti-lo
+    # no Django criaria um laco infinito no dia em que o cabecalho do proxy faltasse.
+    "security.W008",
+    # O sistema nao envia e-mail: nao ha recuperacao de senha, e o LOGGING abaixo nao
+    # usa mail_admins. O backend de console do MAILERS nunca e acionado.
+    "mail.E001",
+]
 
 
 # --- Celery / Redis (ADR 04) ----------------------------------------------
@@ -219,6 +260,14 @@ USE_TZ = True
 # --- Arquivos estaticos ----------------------------------------------------
 
 STATIC_URL = "static/"
+# Destino do collectstatic, rodado no build da imagem (backend/Dockerfile).
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    # Sem manifest: com o Manifest, um estatico que faltasse no collectstatic viraria
+    # erro 500 em vez de um 404 no arquivo.
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
 
 
 # --- Logs fisicos (.context/07, regra 3.4) ----------------------------------
