@@ -13,7 +13,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
-compose=(docker compose -f docker-compose.homologacao.yml)
+# O override publica o frontend pelo Traefik que ja roda na VPS (rede `edge`).
+compose=(docker compose -f docker-compose.homologacao.yml -f deploy/docker-compose.traefik.yml)
 
 if [[ ! -f .env.homologacao ]]; then
     echo "Falta o .env.homologacao. Copie o modelo e preencha: deploy/README.md, passo 5." >&2

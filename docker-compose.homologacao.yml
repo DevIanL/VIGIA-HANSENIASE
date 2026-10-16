@@ -3,14 +3,18 @@
 #   cp .env.homologacao.example .env.homologacao     # e troque os valores TROQUE
 #   docker compose -f docker-compose.homologacao.yml up -d --build
 #
+# Roda sozinho, como no teste local em http://localhost:8080. No servidor o deploy.sh
+# acrescenta deploy/docker-compose.traefik.yml, que publica o frontend pelo Traefik
+# da VPS em https://teste.nodebahia.com.br.
+#
 # O que muda em relacao ao docker-compose.yml (desenvolvimento):
 # - Nome de projeto proprio: nunca divide volume nem rede com o ambiente de dev.
 # - Postgres e Redis NAO publicam porta: so os containers falam com eles.
 # - O backend roda gunicorn com DEBUG=0, sem bind mount do codigo: o que roda e a
 #   imagem construida, nao a pasta de quem desenvolve.
-# - O frontend e o React compilado num nginx, publicado so em 127.0.0.1:8080, para
-#   o nginx da VPS (com o TLS) encaminhar. Em todas as interfaces, o Docker passaria
-#   por cima do firewall (ufw) e exporia a porta sem HTTPS.
+# - O frontend e o React compilado num nginx, publicado so em 127.0.0.1:8080 (teste
+#   local e diagnostico no servidor). Em todas as interfaces, o Docker passaria por
+#   cima do firewall e exporia a porta sem HTTPS.
 # - Configuracao e segredos vem do .env.homologacao (fora do git).
 # - logs/ na raiz do projeto recebe erros_backend.log e erros_frontend.log.
 
@@ -52,6 +56,13 @@ services:
     # 3 workers sincronos bastam para tres testadores. O access log vai para o
     # console (docker compose logs backend); os erros, tambem para logs/.
     command: gunicorn core.wsgi -b 0.0.0.0:8000 -w 3 --access-logfile -
+    networks:
+      default:
+        # Nome exclusivo pelo qual o nginx do frontend chega aqui. No servidor o
+        # frontend tambem esta na rede do Traefik, onde outro projeto poderia ter um
+        # servico chamado `backend` e receber as requisicoes dos testadores.
+        aliases:
+          - vigia-backend
     environment:
       # Unico servico que prepara os bancos: cria os de BANCOS_TESTE, migra todos e
       # espelha os usuarios (backend/entrypoint.sh -> preparar_bancos).

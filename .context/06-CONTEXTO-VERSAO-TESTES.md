@@ -24,13 +24,15 @@ Celery. O compose de homologação é um arquivo próprio (`docker-compose.homol
   subdomínio para o IP da VPS. É a porta de entrada única, via HTTPS, para toda a equipe.
 
 ### 2.3 Proxy Reverso e Gerenciadores de Tráfego
-O **Nginx instalado na VPS** atua como "recepcionista" na porta `443` (HTTPS). Ele:
-* garante a criptografia com o certificado do Let's Encrypt;
+A VPS já hospeda outros projetos atrás de um **Traefik**, que atua como "recepcionista"
+nas portas `80` e `443`. A versão de testes se registra nesse Traefik, e ele:
+* garante a criptografia com o certificado do Let's Encrypt, emitido e renovado sozinho;
 * redireciona a porta `80` para a `443`;
-* encaminha o tráfego para o container da interface (`127.0.0.1:8080`).
+* encaminha o tráfego de `teste.nodebahia.com.br` ao container da interface, pela rede Docker
+  compartilhada `edge`.
 
-Dentro desse container, um segundo Nginx entrega o React já compilado e repassa `/api/`, `/admin/`
-e `/static/` ao backend (gunicorn).
+Dentro desse container, um Nginx entrega o React já compilado e repassa `/api/`, `/admin/` e
+`/static/` ao backend (gunicorn).
 
 ---
 

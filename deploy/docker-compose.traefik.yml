@@ -1,0 +1,31 @@
+# Override do servidor: registra a versao de testes no Traefik que ja roda na VPS
+# (ADR 08; deploy/README.md). Usado so la, pelo deploy.sh:
+#
+#   docker compose -f docker-compose.homologacao.yml -f deploy/docker-compose.traefik.yml ...
+#
+# O Traefik (stack /opt/stacks/traefik) ja ocupa as portas 80 e 443 e serve outros
+# projetos. Ele:
+# - redireciona todo http:// para https:// no entrypoint `web` (regra 1.1 do 07);
+# - emite e renova o certificado do Let's Encrypt pelo resolver `le` (tlsChallenge);
+# - so roteia container com `traefik.enable=true` que esteja na rede `edge`.
+#
+# Os nomes de router e service levam o prefixo do projeto: nenhum router existente e
+# tocado. So o frontend entra na `edge`; backend, banco e Redis ficam na rede interna.
+
+services:
+  frontend:
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: edge
+      traefik.http.routers.vigia-homologacao.rule: Host(`teste.nodebahia.com.br`)
+      traefik.http.routers.vigia-homologacao.entrypoints: websecure
+      traefik.http.routers.vigia-homologacao.tls: "true"
+      traefik.http.routers.vigia-homologacao.tls.certresolver: le
+      traefik.http.services.vigia-homologacao.loadbalancer.server.port: "80"
+    networks:
+      - default
+      - edge
+
+networks:
+  edge:
+    external: true

@@ -4,12 +4,16 @@
 
 ### 1.1 Segurança e Certificados
 1. Todo o tráfego HTTP na porta `80` é redirecionado automaticamente para HTTPS na porta `443`.
+   Quem faz isso é o Traefik que já roda na VPS, no entrypoint `web`.
 2. O certificado SSL de `teste.nodebahia.com.br` é emitido e renovado automaticamente pelo
-   Let's Encrypt / Certbot.
-3. Apenas as portas `22`, `80` e `443` ficam abertas na VPS. Os containers de Postgres e Redis
+   Let's Encrypt, via o certresolver `le` do Traefik.
+3. A versão de testes **não instala nada nas portas 80 e 443 do host**. Elas são do Traefik,
+   que serve outros projetos. Ela se registra nele por labels
+   (`deploy/docker-compose.traefik.yml`), com nomes de router e service exclusivos.
+4. Apenas as portas `22`, `80` e `443` ficam abertas na VPS. Os containers de Postgres e Redis
    **não publicam portas**. O container do frontend publica apenas em `127.0.0.1:8080`, porque o
-   Docker contorna o firewall (`ufw`) quando a porta é publicada em todas as interfaces.
-4. Com `DJANGO_DEBUG=0`, o backend se recusa a subir com a `SECRET_KEY` insegura de
+   Docker contorna o firewall quando a porta é publicada em todas as interfaces.
+5. Com `DJANGO_DEBUG=0`, o backend se recusa a subir com a `SECRET_KEY` insegura de
    desenvolvimento. Cookies de sessão e CSRF são `Secure`.
 
 ### 1.2 Persistência e Volumes

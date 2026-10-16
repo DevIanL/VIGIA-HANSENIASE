@@ -29,8 +29,8 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
     o IP público da VPS.
   - **Verificação:** `nslookup teste.nodebahia.com.br` devolve o IP da VPS.
 
-> O Nginx e o certificado ficam na Tarefa 5.3, porque precisam do container no ar. Os arquivos
-> `.env` são criados nas tarefas que introduzem cada variável (4.1 e 5.1).
+> O proxy HTTPS e o certificado ficam na Tarefa 5.3, porque precisam do container no ar. Os
+> arquivos `.env` são criados nas tarefas que introduzem cada variável (4.1 e 5.1).
 
 ---
 
@@ -145,14 +145,16 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
     * `logs/` montado fora do container.
   - **Verificação:** o compose roda inteiro em `http://localhost:8080` (login, feedback e admin).
 - [x] **Tarefa 5.3: Servidor e script de deploy**
-  - `deploy/nginx/teste.nodebahia.com.br.conf`: Nginx da VPS com proxy para `127.0.0.1:8080`.
+  - `deploy/docker-compose.traefik.yml`: a VPS já tem um Traefik nas portas 80 e 443, servindo
+    outros projetos. A versão de testes se registra nele por labels (rede `edge`, certresolver
+    `le`), em vez de instalar nginx e certbot no host. O backend ganha o apelido exclusivo
+    `vigia-backend`.
   - Passo a passo:
-    1. Instalar Docker, Nginx e Certbot.
-    2. `certbot --nginx`, com redirecionamento 80 → 443.
-    3. Firewall.
-    4. Criar o `.env` a partir do example.
-    5. `createsuperuser`.
-    6. Criar as contas `amanda`, `leo` e `monique` no admin.
+    1. Deploy key e clone.
+    2. Criar o `.env.homologacao` a partir do example.
+    3. `./deploy.sh`.
+    4. `createsuperuser`.
+    5. Criar as contas `amanda`, `leo` e `monique` no admin.
   - O passo a passo completo fica em `deploy/README.md`.
   - Criar a branch `homologacao`. Uma versão é publicada com `git push origin main:homologacao`.
   - Criar `deploy.sh` na raiz, executável. Ele:

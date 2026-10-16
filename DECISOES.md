@@ -85,7 +85,7 @@
   - **Imagem de produção.**
     - O backend roda com gunicorn e WhiteNoise.
     - O frontend é compilado e entregue por `nginx:alpine`, que também faz o proxy de `/api/`.
-    - O Nginx da VPS termina o TLS (Certbot) e encaminha para `127.0.0.1:8080`.
+    - O TLS termina no Traefik que já roda na VPS e serve outros projetos (rede `edge`, certresolver `le`). A versão de testes se registra nele por labels (`deploy/docker-compose.traefik.yml`), em vez de instalar nginx e certbot no host, que disputariam as portas 80 e 443 com ele.
     - Tudo fica num `docker-compose.homologacao.yml` próprio, que não publica as portas do Postgres e do Redis. O `docker-compose.yml` continua sendo o de desenvolvimento.
 - **Consequência:**
   - Cada testador percorre a jornada inteira no próprio banco, e um deploy novo não apaga o que eles registraram.

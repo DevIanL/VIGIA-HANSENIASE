@@ -106,7 +106,7 @@ VIGIA-HANSENIASE/
 │                      dados obrigatórios por etapa (04-DADOS-POR-ETAPA.md) e a
 │                      versão de testes (06–08; o roteiro dela vive no 08)
 ├── DECISOES.md        ADRs 01–08
-├── deploy/            Versão de testes: nginx da VPS e o passo a passo do servidor
+├── deploy/            Versão de testes: override do Traefik da VPS e o passo a passo
 ├── deploy.sh          Atualiza a versão de testes no servidor
 ├── TASK.md            Roteiro de execução (14 tarefas em 4 fases)
 ├── backend/

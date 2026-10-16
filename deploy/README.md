@@ -2,67 +2,60 @@
 
 Coloca o VigiaHanseníase no ar em **https://teste.nodebahia.com.br** para a equipe de
 epidemiologia (Amanda, Leo e Monique), cada um com o próprio banco (ADR 08). Os
-passos 1 a 10 são feitos uma vez; o dia a dia está em [Operação](#operação).
+passos 1 a 8 são feitos uma vez; o dia a dia está em [Operação](#operação).
 
-Supõe uma VPS **Ubuntu 22.04 ou 24.04** com acesso SSH de um usuário com `sudo`.
+O servidor é a VPS da Oracle Cloud (`ssh oracle`, Ubuntu 24.04 ARM) que **já hospeda
+outros projetos atrás de um Traefik**: a stack `/opt/stacks/traefik` ocupa as portas 80 e
+443, faz o HTTPS com Let's Encrypt e roteia pela rede Docker `edge`. A versão de testes
+**se registra nesse Traefik** (`deploy/docker-compose.traefik.yml`) e não instala nginx
+nem certbot no host — eles disputariam as portas 80 e 443 e derrubariam os outros projetos.
 
 ---
 
 ## 1. DNS (Tarefa 1.1)
 
-No painel de DNS de `nodebahia.com.br`, crie um registro **`A`**:
-- **Nome:** `teste`
-- **Valor:** o IP público da VPS
-
-Confira (pode levar de minutos a algumas horas para propagar):
+Registro **`A`** `teste` → IP da VPS no painel de `nodebahia.com.br`. Confira:
 
 ```bash
 nslookup teste.nodebahia.com.br     # tem de devolver o IP da VPS
 ```
 
-O certificado do passo 8 só sai depois que isso responde certo.
-
 ## 2. Firewall
 
-Só SSH, HTTP e HTTPS ficam abertos (`.context/07`, regra 1.1). O Postgres e o Redis
-não publicam porta, e o frontend publica só em `127.0.0.1`.
-
-```bash
-sudo ufw allow OpenSSH
-sudo ufw allow 80/tcp
-sudo ufw allow 443/tcp
-sudo ufw enable
-sudo ufw status
-```
+Nada a fazer. O `iptables` da imagem Ubuntu da Oracle já libera 22, 80 e 443 e
+rejeita o resto, e a lista de segurança da VCN já libera 80 e 443 (o Traefik responde
+neles). **Não instale o ufw**: ele briga com as regras de `iptables` da Oracle. O
+Postgres e o Redis da versão de testes não publicam porta, e o frontend publica só em
+`127.0.0.1:8080`.
 
 ## 3. Docker
+
+Já instalado na VPS. Num servidor novo:
 
 ```bash
 curl -fsSL https://get.docker.com | sudo sh
 sudo usermod -aG docker $USER      # saia e entre de novo no SSH para valer
-docker compose version             # precisa responder (plugin compose v2)
 ```
 
 ## 4. Código
 
-O repositório é privado. Na VPS, crie uma chave só de leitura para ele:
+O repositório é privado: a VPS lê por uma **deploy key só de leitura**.
 
 ```bash
 ssh-keygen -t ed25519 -C "vps-homologacao" -f ~/.ssh/vigia_deploy -N ""
-cat ~/.ssh/vigia_deploy.pub
-```
-
-No GitHub: **DevIanL/VIGIA-HANSENIASE → Settings → Deploy keys → Add deploy key**.
-Cole a chave pública e **não** marque "Allow write access". Depois:
-
-```bash
 cat >> ~/.ssh/config <<'EOF'
 Host github-vigia
     HostName github.com
     User git
     IdentityFile ~/.ssh/vigia_deploy
 EOF
+```
 
+Cadastre a chave pública (`~/.ssh/vigia_deploy.pub`) em **GitHub → DevIanL/VIGIA-HANSENIASE →
+Settings → Deploy keys**, sem "Allow write access" — ou, de uma máquina com o `gh`
+autenticado: `gh repo deploy-key add vigia_deploy.pub --title vps-homologacao`. Depois:
+
+```bash
 sudo mkdir -p /opt/vigia-hanseniase && sudo chown $USER: /opt/vigia-hanseniase
 git clone -b homologacao github-vigia:DevIanL/VIGIA-HANSENIASE.git /opt/vigia-hanseniase
 cd /opt/vigia-hanseniase
@@ -71,15 +64,12 @@ cd /opt/vigia-hanseniase
 ## 5. Configuração (`.env.homologacao`)
 
 ```bash
-cp .env.homologacao.example .env.homologacao
-python3 -c "import secrets; print(secrets.token_urlsafe(50))"   # para DJANGO_SECRET_KEY
-python3 -c "import secrets; print(secrets.token_urlsafe(32))"   # para POSTGRES_PASSWORD
-nano .env.homologacao
+cp .env.homologacao.example .env.homologacao && chmod 600 .env.homologacao
 ```
 
-Troque os dois valores marcados com `TROQUE`. O resto já vem certo para
-`teste.nodebahia.com.br`. O arquivo fica só no servidor: está no `.gitignore` e nunca
-entra numa imagem.
+Troque os dois valores marcados com `TROQUE` (gere com
+`python3 -c "import secrets; print(secrets.token_urlsafe(50))"`). O resto já vem certo
+para `teste.nodebahia.com.br`. O arquivo fica só no servidor.
 
 > **Defina a `POSTGRES_PASSWORD` antes da primeira subida.** O Postgres cria o usuário
 > com a senha do primeiro `up`; trocá-la depois no arquivo não troca no banco.
@@ -87,82 +77,61 @@ entra numa imagem.
 ## 6. Primeira subida
 
 ```bash
-chmod +x deploy.sh      # só se o git não tiver trazido o +x
 ./deploy.sh
 ```
 
-Na primeira vez demora alguns minutos (constrói as imagens). O que acontece:
-- O backend cria `vigia_db_amanda`, `vigia_db_leo` e `vigia_db_monique`, aplica as
-  migrações em todos e só então passa a responder.
-- Os três bancos recebem a coorte simulada, 38 pessoas cada.
-
-Confira localmente na VPS antes de abrir para fora:
+Na primeira vez demora alguns minutos (constrói as imagens). O backend cria
+`vigia_db_amanda`, `vigia_db_leo` e `vigia_db_monique`, migra todos, e os três recebem
+a coorte simulada. Confira na própria VPS:
 
 ```bash
 curl -s http://127.0.0.1:8080/api/sessao/      # {"autenticado":false,...}
 ```
 
-## 7. nginx da VPS
+## 7. HTTPS
+
+Nada a instalar: ao ver os labels do frontend, o Traefik pede o certificado ao Let's
+Encrypt no primeiro acesso (`tlsChallenge`, porta 443) e o renova sozinho. O
+redirecionamento `http://` → `https://` é global no entrypoint `web` do Traefik.
 
 ```bash
-sudo apt install -y nginx
-sudo cp deploy/nginx/teste.nodebahia.com.br.conf /etc/nginx/sites-available/
-sudo ln -s /etc/nginx/sites-available/teste.nodebahia.com.br.conf /etc/nginx/sites-enabled/
-sudo nginx -t && sudo systemctl reload nginx
+curl -sI https://teste.nodebahia.com.br | head -1      # HTTP/2 200
+curl -sI http://teste.nodebahia.com.br | head -3       # 30x com Location: https://...
 ```
 
-Agora `http://teste.nodebahia.com.br` já abre a tela de login, ainda sem cadeado.
+## 8. Contas
 
-## 8. Certificado HTTPS
+O superusuário (`admin`) é a sua conta: usa o banco `default`, onde ficam os feedbacks e
+a auditoria. Os testadores são contas comuns com o **nome de usuário igual ao do banco**:
 
-```bash
-sudo apt install -y certbot python3-certbot-nginx
-sudo certbot --nginx -d teste.nodebahia.com.br --redirect -m SEU-EMAIL --agree-tos
-```
-
-O `--redirect` faz o nginx mandar todo `http://` para `https://` (regra 1.1). A
-renovação é automática por um timer do sistema. Confira:
-
-```bash
-systemctl list-timers | grep certbot
-sudo certbot renew --dry-run
-```
-
-## 9. Superusuário (você)
-
-```bash
-docker compose -f docker-compose.homologacao.yml exec backend python manage.py createsuperuser
-```
-
-É a sua conta. Ela usa o banco `default`, onde ficam os feedbacks e a auditoria, e não
-o banco de nenhum testador. Lá dentro: **https://teste.nodebahia.com.br/admin/**.
-
-## 10. Contas dos testadores
-
-No admin: **Usuários → Adicionar usuário**, uma conta para cada pessoa:
-
-| Usuário (exatamente assim) | Banco que vai usar |
+| Usuário | Banco |
 |---|---|
 | `amanda` | `vigia_db_amanda` |
 | `leo` | `vigia_db_leo` |
 | `monique` | `vigia_db_monique` |
 
-- O **nome de usuário é o nome do banco**. Uma conta com outro nome é recusada no login,
-  e nunca cai no seu banco.
-- **Não** marque "Status de superusuário".
-- Preencha o primeiro nome: é o que aparece na tela e na assinatura das fichas.
-- Entregue cada senha individualmente.
+Crie o superusuário com `createsuperuser` (comando abaixo) e os testadores no admin
+(**https://teste.nodebahia.com.br/admin/** → Usuários → Adicionar), **sem** marcar
+"Status de superusuário" e com o primeiro nome preenchido. Uma conta com outro nome é
+recusada no login e nunca cai no seu banco. Cada conta é copiada sozinha para os bancos
+de teste (o espelho de usuários).
 
-Cada conta é copiada sozinha para os bancos de teste (o espelho de usuários). Não há
-nada a rodar.
+```bash
+docker compose -f docker-compose.homologacao.yml exec backend python manage.py createsuperuser
+```
 
 ---
 
 ## Operação
 
+> Para **subir ou atualizar**, use sempre `./deploy.sh`: ele inclui o override do
+> Traefik. Um `docker compose -f docker-compose.homologacao.yml up` sem o override
+> recria o frontend sem os labels e tira o site do ar. Para `exec`, `logs` e `ps`, o
+> arquivo principal sozinho basta.
+
 ### Publicar uma versão nova
 
-Na sua máquina, depois que a alteração estiver aprovada e na `main`:
+Na sua máquina, com a alteração aprovada e na `main`:
 
 ```bash
 git push origin main:homologacao
@@ -184,6 +153,7 @@ testador e banco; marque "resolvido" na própria lista) e *Registros de Auditori
 ### Erros
 
 ```bash
+cd /opt/vigia-hanseniase
 tail -f logs/erros_backend.log       # erros 500 do Django, com traceback
 tail -f logs/erros_frontend.log      # telas que quebraram no navegador dos testadores
 docker compose -f docker-compose.homologacao.yml logs -f backend
