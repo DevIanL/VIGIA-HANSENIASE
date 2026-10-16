@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import date
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from django.contrib.admin.models import LogEntry
@@ -21,7 +21,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.contrib.sessions.models import Session
 from django.db import router
 from django.db.models import Model
-from django.test import override_settings
+from django.test import Client, override_settings
 from django.utils.functional import SimpleLazyObject
 
 from vigilancia.bancos import banco_atual, banco_do_usuario, usando_banco, usuario_atual
@@ -180,3 +180,112 @@ def test_gravacao_cai_so_no_banco_da_vez() -> None:
     # Fora do contexto, a pessoa lida no banco da Amanda leva a unidade junto.
     pessoa = Pessoa.objects.using("amanda").get()
     assert pessoa.unidade.nome_unidade == "CMPDS"
+
+
+# --- Requisição (TenantMiddleware e sessão) ---------------------------------
+
+
+def _conta(username: str, *, superusuario: bool = False) -> None:
+    if superusuario:
+        User.objects.create_superuser(username, password="x")
+    else:
+        User.objects.create_user(username, password="x")
+
+
+def _logado(username: str, *, superusuario: bool = False) -> Client:
+    """Sessão aberta direto, sem passar pelo `POST /api/sessao/`."""
+    _conta(username, superusuario=superusuario)
+    cliente = Client(headers={"accept": "application/json"})
+    assert cliente.login(username=username, password="x")
+    return cliente
+
+
+def _entrar(username: str) -> tuple[Client, int, dict[str, Any]]:
+    """Login pela API, como a tela faz: o cliente, o status e o corpo."""
+    cliente = Client(headers={"accept": "application/json"})
+    resposta = cliente.post(
+        "/api/sessao/", {"usuario": username, "senha": "x"}, content_type="application/json"
+    )
+    return cliente, resposta.status_code, resposta.json()
+
+
+def _cadastrar_pessoa(cliente: Client, unidade: UnidadeSaude) -> int:
+    resposta = cliente.post(
+        "/api/pessoas/",
+        {
+            "nome_completo": "Ana",
+            "data_nascimento": "1990-01-01",
+            "sexo": "F",
+            "unidade": str(unidade.id_unidade),
+        },
+        content_type="application/json",
+    )
+    return resposta.status_code
+
+
+@pytest.mark.django_db(databases=["default", "amanda"])
+def test_amanda_grava_e_le_pela_api_so_no_proprio_banco(homologacao: None) -> None:
+    unidade = UnidadeSaude.objects.using("amanda").create(nome_unidade="CMPDS", bairro="Centro")
+    amanda = _logado("amanda")
+
+    assert _cadastrar_pessoa(amanda, unidade) == 201
+    assert Pessoa.objects.using("amanda").count() == 1
+    assert Pessoa.objects.using("default").count() == 0
+    assert amanda.get("/api/pessoas/").json()["count"] == 1
+    # O contexto da requisição não vaza para o que roda depois dela.
+    assert banco_atual() == "default"
+
+
+@pytest.mark.django_db(databases=["default", "amanda"])
+def test_superusuario_continua_no_default(homologacao: None) -> None:
+    unidade = UnidadeSaude.objects.create(nome_unidade="CMPDS", bairro="Centro")
+    dev = _logado("dev", superusuario=True)
+
+    assert _cadastrar_pessoa(dev, unidade) == 201
+    assert Pessoa.objects.using("default").count() == 1
+    assert Pessoa.objects.using("amanda").count() == 0
+
+
+@pytest.mark.django_db
+def test_conta_sem_banco_tem_o_login_recusado(homologacao: None) -> None:
+    _conta("leo")
+
+    cliente, status, corpo = _entrar("leo")
+
+    assert (status, corpo["codigo"]) == (403, "sem_banco_de_teste")
+    assert cliente.get("/api/sessao/").json()["autenticado"] is False
+
+
+@pytest.mark.django_db
+def test_sessao_antiga_de_conta_sem_banco_e_barrada(homologacao: None) -> None:
+    # Sessão aberta antes de a conta perder o banco: nada clínico responde, e a
+    # sessão passa a valer como deslogada para a tela voltar ao login.
+    leo = _logado("leo")
+
+    resposta = leo.get("/api/pessoas/")
+
+    assert resposta.status_code == 403
+    assert resposta.json()["codigo"] == "sem_banco_de_teste"
+    assert leo.get("/api/sessao/").json()["autenticado"] is False
+    assert leo.get("/api/pessoas/").status_code == 403  # agora como anônimo
+
+
+@pytest.mark.django_db
+def test_sessao_informa_o_banco_da_conta(homologacao: None) -> None:
+    _conta("amanda")
+    _conta("dev", superusuario=True)
+
+    _, status_amanda, amanda = _entrar("amanda")
+    _, status_dev, dev = _entrar("dev")
+
+    assert (status_amanda, amanda["banco"]) == (200, "amanda")
+    assert (status_dev, dev["banco"]) == (200, "default")
+
+
+@pytest.mark.django_db
+def test_fora_da_homologacao_a_sessao_nao_tem_banco() -> None:
+    _conta("medico")
+
+    _, status, corpo = _entrar("medico")
+
+    assert (status, corpo["banco"]) == (200, None)

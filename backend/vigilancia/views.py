@@ -19,6 +19,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.models import User
 from django.db import router, transaction
 from django.db.models import OuterRef, QuerySet, Subquery
 from django.shortcuts import get_object_or_404
@@ -34,9 +35,11 @@ from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
 from vigilancia.ans import estrutura as estrutura_da_ans
+from vigilancia.bancos import banco_do_usuario, bancos_de_teste
 from vigilancia.farmacia import avaliar_dispensacao
 from vigilancia.filtros import FiltroContato, FiltroPessoa, FiltroTriagem
 from vigilancia.indicadores import aniversario, montar_painel
+from vigilancia.middleware import CORPO_SEM_BANCO
 from vigilancia.models import (
     AcompanhamentoPosAlta,
     AtendimentoMultidisciplinar,
@@ -442,10 +445,21 @@ class SessaoView(APIView):
     @method_decorator(ensure_csrf_cookie)
     def get(self, request: Request) -> Response:
         """Descreve a sessão atual. Responde 200 mesmo deslogado, para o frontend
-        conseguir decidir entre mostrar o login ou o sistema."""
+        conseguir decidir entre mostrar o login ou o sistema.
+
+        `banco` é o banco de testes da conta na homologação (ADR 08) e `None` fora
+        dela. O frontend só o exibe; quem roteia é o `TenantMiddleware`.
+        """
         usuario = request.user
-        if not usuario.is_authenticated:
-            return Response({"autenticado": False, "usuario": None, "perfis": []})
+        deslogado: dict[str, object] = {"autenticado": False, "usuario": None, "perfis": []}
+        if not isinstance(usuario, User):
+            return Response(deslogado)
+        banco = banco_do_usuario(usuario)
+        if banco is None:
+            # Sessão aberta antes de a conta perder o banco: vale como deslogada,
+            # senão a tela abriria o sistema e cada consulta voltaria 403.
+            logout(request)
+            return Response(deslogado)
         return Response(
             {
                 "autenticado": True,
@@ -453,6 +467,7 @@ class SessaoView(APIView):
                 "nome": usuario.get_full_name() or usuario.get_username(),
                 "perfis": sorted(usuario.groups.values_list("name", flat=True)),
                 "e_administrador": usuario.is_superuser,
+                "banco": banco if bancos_de_teste() else None,
             }
         )
 
@@ -471,6 +486,10 @@ class SessaoView(APIView):
                 {"detail": "Usuário ou senha inválidos."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
+        # A senha confere, mas a conta não tem banco de testes: recusar aqui, e não
+        # abrir uma sessão em que toda consulta voltaria 403.
+        if isinstance(usuario, User) and banco_do_usuario(usuario) is None:
+            return Response(CORPO_SEM_BANCO, status=status.HTTP_403_FORBIDDEN)
         login(request, usuario)
         return self.get(request)
 

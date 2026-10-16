@@ -205,6 +205,10 @@ Medido na Tarefa 2.1 com dados reais, não presumido:
   `vigilancia/bancos.py` (`banco_atual()`, `usando_banco(alias)`), e o
   `vigilancia/routers.py` desvia as consultas. Código fora de requisição escolhe o banco com
   `usando_banco`.
+- **Na requisição, quem define o banco é o `vigilancia/middleware.py`**, logo depois da
+  autenticação. Uma conta sem banco recebe 403 (`codigo: "sem_banco_de_teste"`), e o
+  `POST /api/sessao/` recusa o login dela. O `GET /api/sessao/` devolve `banco`: o nome do
+  banco na homologação, `null` fora dela.
 - **O pytest usa `core/settings_testes.py`:** o projeto mais um banco `amanda` fixo para os
   testes de roteamento, que só é criado quando um teste pede
   `django_db(databases=[..., "amanda"])`. Lá `BANCOS_TESTE` fica vazio mesmo que o `.env`

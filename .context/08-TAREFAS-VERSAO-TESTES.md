@@ -55,7 +55,7 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
   - Criar `core/settings_testes.py`, com um alias `amanda` fixo para o pytest.
   - **Verificação:** os testes de `test_roteamento.py` cobrem conta → banco, central → `default`,
     contexto aninhado e conta sem banco.
-- [ ] **Tarefa 2.3: Middleware e sessão**
+- [x] **Tarefa 2.3: Middleware e sessão**
   - Criar `vigilancia/middleware.py` (`TenantMiddleware`), registrado depois do
     `AuthenticationMiddleware`.
   - Conta sem banco recebe 403 (JSON), com isenção de `/api/sessao/` e `/api-auth/`.
