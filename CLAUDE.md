@@ -160,6 +160,11 @@ VIGIA-HANSENIASE/
   `as const` + union types para os domínios.
 - **Tailwind v3** — o ADR 05 trava nessa versão de propósito; não migrar para a v4.
 - Os tipos em `src/types/` espelham o contrato do DRF.
+- **Versão de testes:** o botão flutuante de feedback (`componentes/BotaoFeedback.tsx`) só
+  existe quando `VITE_ENABLE_FEEDBACK === "true"`. O valor é `false` em `.env.development`
+  e `true` em `.env.production`, que vale para o `npm run build`. Para vê-lo no dev, crie
+  `frontend/.env.development.local` (fora do git) com `VITE_ENABLE_FEEDBACK=true` e
+  reinicie o Vite. O painel lateral mostra `sessao.banco` quando ele vem preenchido.
 
 ### Formulários gerados pelo backend
 

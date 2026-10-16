@@ -22,6 +22,7 @@ import type {
   IDecisaoDispensacao,
   IEstruturaANS,
   IEstruturaMultidisciplinar,
+  IFeedbackTeste,
   ILesao,
   IPessoa,
   IReacaoHansenica,
@@ -37,6 +38,7 @@ import type {
   PayloadAvaliacaoNeurologica,
   PayloadCadastroContato,
   PayloadConfirmacaoDiagnostico,
+  PayloadFeedbackTeste,
   PayloadLesao,
   PayloadMonitoramentoContato,
   PayloadPessoa,
@@ -351,3 +353,9 @@ export const registrarAcompanhamentoPosAlta = (
   dados: PayloadAcompanhamentoPosAlta,
 ): Promise<IAcompanhamentoPosAlta> =>
   api.criar<IAcompanhamentoPosAlta>("/acompanhamentos-pos-alta/", dados);
+
+/* ------------------------------------------------ Versão de testes (ADR 08) */
+
+/** Feedback do testador; vai para o painel do desenvolvedor no admin. */
+export const enviarFeedback = (dados: PayloadFeedbackTeste): Promise<IFeedbackTeste> =>
+  api.criar<IFeedbackTeste>("/feedbacks/", dados);

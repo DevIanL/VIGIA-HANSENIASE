@@ -106,7 +106,7 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
 
 ## FASE 4: Interface de Feedback e Tratamento de Erros (React)
 
-- [ ] **Tarefa 4.1: Botão flutuante de feedback**
+- [x] **Tarefa 4.1: Botão flutuante de feedback**
   - Criar `frontend/.env.development` (`VITE_ENABLE_FEEDBACK=false`), `frontend/.env.production`
     (`VITE_ENABLE_FEEDBACK=true`) e a tipagem em `src/vite-env.d.ts`.
   - Criar `componentes/BotaoFeedback.tsx` e montá-lo no `Layout` (só em telas autenticadas):

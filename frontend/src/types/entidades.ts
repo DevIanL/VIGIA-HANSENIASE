@@ -46,6 +46,7 @@ import type {
   TipoAlta,
   TipoContato,
   TipoExame,
+  TipoFeedback,
   TipoLesao,
   TipoReacao,
 } from "./dominios";
@@ -508,6 +509,11 @@ export type ISessao =
       nome: string;
       perfis: string[];
       e_administrador: boolean;
+      /**
+       * Banco de testes da conta na versão de testes (ADR 08); `null` fora dela.
+       * Só para exibir: quem escolhe o banco é o backend, pela sessão.
+       */
+      banco: string | null;
     };
 
 /** Contadores do painel, calculados pelo backend. */
@@ -758,3 +764,16 @@ export type PayloadAcompanhamentoPosAlta = Omit<
   IAcompanhamentoPosAlta,
   "id_acompanhamento" | "paciente_nome"
 >;
+
+/* ------------------------------------------------ Versão de testes (ADR 08) */
+
+/** Relato enviado pelo botão flutuante; conta e banco são preenchidos pelo servidor. */
+export interface IFeedbackTeste {
+  id_feedback: UUID;
+  tipo: TipoFeedback;
+  mensagem: string;
+  rota_atual: string;
+  banco: string;
+  criado_em: DataHoraISO;
+}
+export type PayloadFeedbackTeste = Pick<IFeedbackTeste, "tipo" | "mensagem" | "rota_atual">;

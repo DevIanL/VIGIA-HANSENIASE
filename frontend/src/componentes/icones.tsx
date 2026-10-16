@@ -140,6 +140,14 @@ export const IconeVoltar = () => (
   </Icone>
 );
 
+/** Balão de conversa do botão de feedback da versão de testes. */
+export const IconeFeedback = () => (
+  <Icone>
+    <path d="M21 12a8 8 0 0 1-11.8 7L3 21l2-5.6A8 8 0 1 1 21 12z" />
+    <path d="M8.5 10.5h7M8.5 14h4.5" />
+  </Icone>
+);
+
 export const ICONE_DA_AVALIACAO: Record<CaminhoAvaliacao, () => React.ReactNode> = {
   "avaliacao-clinica": IconeClinica,
   neurologica: IconeNeurologica,

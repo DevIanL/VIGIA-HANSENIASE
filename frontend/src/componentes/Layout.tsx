@@ -12,6 +12,7 @@ import { sessao as apiSessao } from "../api/recursos";
 import { AVALIACOES } from "../avaliacoes";
 import { rotuloDosPerfis } from "../sessao";
 import type { ISessao } from "../types";
+import { BotaoFeedback } from "./BotaoFeedback";
 import { BotaoVoltar } from "./BotaoVoltar";
 import {
   ICONE_DA_AVALIACAO,
@@ -137,6 +138,12 @@ export function Layout({
           <div className="mb-3 px-3 text-sm leading-tight">
             <div className="truncate font-medium">{sessao.nome}</div>
             <div className="truncate text-xs text-slate-500">{rotuloDosPerfis(sessao)}</div>
+            {sessao.banco !== null && (
+              // Só exibição: o banco vem da sessão, e quem o escolhe é o backend.
+              <div className="mt-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">
+                Ambiente de testes · banco {sessao.banco}
+              </div>
+            )}
           </div>
           <button
             type="button"
@@ -176,6 +183,9 @@ export function Layout({
           <Outlet />
         </main>
       </div>
+
+      {/* Só aparece no build da versão de testes (VITE_ENABLE_FEEDBACK). */}
+      <BotaoFeedback />
     </div>
   );
 }

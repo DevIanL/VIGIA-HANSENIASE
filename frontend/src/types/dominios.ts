@@ -583,3 +583,13 @@ export const MarcacaoDoMonofilamento: Record<
   ROSA: { forma: "contorno", cor: "#dc2626" },
   PRETO: { forma: "preenchido", cor: "#0f172a" },
 };
+
+/* ------------------------------------------------ Versão de testes (ADR 08) */
+
+export const TipoFeedback = { ERRO: "ERRO", SUGESTAO: "SUGESTAO", DUVIDA: "DUVIDA" } as const;
+export type TipoFeedback = (typeof TipoFeedback)[keyof typeof TipoFeedback];
+export const RotuloTipoFeedback: Record<TipoFeedback, string> = {
+  ERRO: "Erro",
+  SUGESTAO: "Sugestão",
+  DUVIDA: "Dúvida",
+};
