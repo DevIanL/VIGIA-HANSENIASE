@@ -8,10 +8,12 @@ Referencias de spec:
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import django_stubs_ext
 from celery.schedules import crontab
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 # Genericos do Django (ModelAdmin[Model], QuerySet[Model]) nao sao subscritiveis em
@@ -114,6 +116,34 @@ DATABASES = {
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+# --- Bancos de teste da homologacao (ADR 08) -------------------------------
+# Um banco Postgres por testador, no mesmo servidor do `default`.
+# BANCOS_TESTE=amanda,leo,monique cria os aliases amanda, leo e monique, que
+# apontam para vigia_db_amanda etc. A conta com o mesmo username usa aquele
+# banco (vigilancia/bancos.py). Vazio, que e o padrao do desenvolvimento, so
+# existe o `default` e o sistema se comporta exatamente como antes.
+
+BANCOS_TESTE = _env_list("BANCOS_TESTE", "")
+
+
+def _banco_de_teste(nome: str) -> dict[str, str]:
+    """Copia a conexao do `default` trocando so o nome do banco."""
+    # O nome vira alias e nome fisico do banco: so minusculas, digitos e `_`.
+    if nome == "default" or not re.fullmatch(r"[a-z][a-z0-9_]*", nome):
+        raise ImproperlyConfigured(
+            f"BANCOS_TESTE: {nome!r} nao serve como nome de banco "
+            "(use minusculas, digitos e _, comecando por letra; 'default' e reservado)."
+        )
+    return {**DATABASES["default"], "NAME": f"{DATABASES['default']['NAME']}_{nome}"}
+
+
+DATABASES.update({nome: _banco_de_teste(nome) for nome in BANCOS_TESTE})
+
+# Desvia cada consulta para o banco da requisicao; as tabelas de usuario,
+# sessao, feedback e auditoria ficam sempre no `default`.
+DATABASE_ROUTERS = ["vigilancia.routers.TenantRouter"]
 
 
 # --- Autenticacao (D4: User nativo + Groups por perfil) --------------------

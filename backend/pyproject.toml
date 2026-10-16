@@ -35,8 +35,8 @@ ignore_missing_imports = true
 [tool.django-stubs]
 django_settings_module = "core.settings"
 
-# --- Testes das regras clinicas criticas (D6) -----------------------------
+# --- Testes das regras clinicas criticas (D6) e do roteamento (ADR 08) ----
 [tool.pytest.ini_options]
-DJANGO_SETTINGS_MODULE = "core.settings"
+DJANGO_SETTINGS_MODULE = "core.settings_testes"
 python_files = ["test_*.py"]
 testpaths = ["vigilancia/tests"]

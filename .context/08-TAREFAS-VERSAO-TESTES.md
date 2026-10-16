@@ -42,7 +42,7 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
     `popular_simulacao.py` passam a declarar o banco
     (`using=router.db_for_write(...)`).
   - **Verificação:** a suíte inteira do pytest continua verde.
-- [ ] **Tarefa 2.2: Bancos, contexto e router**
+- [x] **Tarefa 2.2: Bancos, contexto e router**
   - `settings.py` lê `BANCOS_TESTE` e acrescenta um alias por testador (`vigia_db_<nome>`), além de
     registrar `DATABASE_ROUTERS`.
   - Criar `vigilancia/bancos.py` com:

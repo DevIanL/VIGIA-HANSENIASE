@@ -200,6 +200,15 @@ Medido na Tarefa 2.1 com dados reais, não presumido:
   valores de container.
 - **`TIME_ZONE = "America/Sao_Paulo"`** é crítico: a janela de 28 dias da PQT e os alertas de falta
   são calculados em data local. Rodar em UTC deslocaria o vencimento das doses.
+- **`BANCOS_TESTE`** (homologação, ADR 08): `amanda,leo,monique` cria um alias por testador
+  (`vigia_db_<nome>`). Vazio no dev local, e aí só existe o `default`. O banco da vez vem de
+  `vigilancia/bancos.py` (`banco_atual()`, `usando_banco(alias)`), e o
+  `vigilancia/routers.py` desvia as consultas. Código fora de requisição escolhe o banco com
+  `usando_banco`.
+- **O pytest usa `core/settings_testes.py`:** o projeto mais um banco `amanda` fixo para os
+  testes de roteamento, que só é criado quando um teste pede
+  `django_db(databases=[..., "amanda"])`. Lá `BANCOS_TESTE` fica vazio mesmo que o `.env`
+  local o preencha.
 
 ---
 
