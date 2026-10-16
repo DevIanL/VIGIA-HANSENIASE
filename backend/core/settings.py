@@ -201,10 +201,11 @@ CSRF_TRUSTED_ORIGINS = _env_list("CSRF_TRUSTED_ORIGINS", ",".join(CORS_ALLOWED_O
 
 
 # --- Producao atras de proxy HTTPS (ADR 08) --------------------------------
-# Na homologacao o TLS termina no nginx da VPS, e o Django so recebe HTTP. O
-# cabecalho X-Forwarded-Proto, que o nginx preenche, diz que a origem era HTTPS;
-# sem isso a checagem de origem do CSRF recusaria todo POST. So vale sem DEBUG:
-# o backend da homologacao nao publica porta, entao so o nginx chega a ele.
+# Na homologacao o TLS termina no Traefik da VPS, e o Django so recebe HTTP. O
+# cabecalho X-Forwarded-Proto, que o Traefik preenche e o nginx do frontend repassa,
+# diz que a origem era HTTPS; sem isso a checagem de origem do CSRF recusaria todo
+# POST. So vale sem DEBUG: o backend da homologacao nao publica porta, entao so o
+# nginx do frontend chega a ele.
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
@@ -221,8 +222,9 @@ CSRF_COOKIE_SECURE = COOKIES_SEGUROS
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 
 SILENCED_SYSTEM_CHECKS = [
-    # O redirecionamento 80 -> 443 e do nginx (regra 1.1 do .context/07). Repeti-lo
-    # no Django criaria um laco infinito no dia em que o cabecalho do proxy faltasse.
+    # O redirecionamento 80 -> 443 e do Traefik da VPS (regra 1.1 do .context/07).
+    # Repeti-lo no Django criaria um laco infinito no dia em que o cabecalho do
+    # proxy faltasse.
     "security.W008",
     # O sistema nao envia e-mail: nao ha recuperacao de senha, e o LOGGING abaixo nao
     # usa mail_admins. O backend de console do MAILERS nunca e acionado.
