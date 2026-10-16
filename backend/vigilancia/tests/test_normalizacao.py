@@ -13,6 +13,7 @@ from types import ModuleType
 import pytest
 from django.apps import apps as django_apps
 from django.contrib.auth.models import User
+from django.db import connection
 from django.test import Client
 
 from vigilancia.models import Pessoa, UnidadeSaude
@@ -174,6 +175,12 @@ def _migracao_do_legado() -> ModuleType:
     return importlib.import_module("vigilancia.migrations.0011_normalizar_texto_legado")
 
 
+def _rodar_migracao_do_legado() -> None:
+    # O schema_editor só é construído, não aberto: a migração lê dele o banco em
+    # que está rodando (`.connection.alias`), e nenhum DDL é executado.
+    _migracao_do_legado().normalizar_legado(django_apps, connection.schema_editor())
+
+
 def test_migracao_corrige_o_legado(unidade: UnidadeSaude) -> None:
     pessoa = Pessoa.objects.create(
         nome_completo="Ana", data_nascimento="1990-01-01", sexo="F", unidade=unidade
@@ -183,7 +190,7 @@ def test_migracao_corrige_o_legado(unidade: UnidadeSaude) -> None:
         nome_completo="JOÃO  DOS SANTOS", telefone="(85) 3333-4444", cartao_sus=""
     )
 
-    _migracao_do_legado().normalizar_legado(django_apps, None)
+    _rodar_migracao_do_legado()
 
     pessoa.refresh_from_db()
     assert (pessoa.nome_completo, pessoa.telefone, pessoa.cartao_sus) == (
@@ -200,7 +207,7 @@ def test_migracao_para_se_a_limpeza_duplicar_cartao(unidade: UnidadeSaude) -> No
         Pessoa.objects.filter(pk=p.pk).update(cartao_sus=cartao)
 
     with pytest.raises(RuntimeError, match="cartao_sus=12345678901234"):
-        _migracao_do_legado().normalizar_legado(django_apps, None)
+        _rodar_migracao_do_legado()
 
 
 def test_busca_ignora_acento(cliente: Client, unidade: UnidadeSaude) -> None:

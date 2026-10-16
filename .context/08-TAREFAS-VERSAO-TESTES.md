@@ -36,7 +36,7 @@ homologação, o isolamento por testador, o botão de feedback e o sistema de lo
 
 ## FASE 2: Roteamento de Banco por Testador (Django)
 
-- [ ] **Tarefa 2.1: Preparar o terreno (sem mudança de comportamento)**
+- [x] **Tarefa 2.1: Preparar o terreno (sem mudança de comportamento)**
   - Migração `0011_normalizar_texto_legado.py`: as consultas usam `schema_editor.connection.alias`.
   - Os `transaction.atomic()` de `views.py` (`PossuiContatoViewSet.cadastrar`) e de
     `popular_simulacao.py` passam a declarar o banco

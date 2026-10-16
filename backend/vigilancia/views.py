@@ -19,7 +19,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from django.contrib.auth import authenticate, login, logout
-from django.db import transaction
+from django.db import router, transaction
 from django.db.models import OuterRef, QuerySet, Subquery
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -329,7 +329,10 @@ class PossuiContatoViewSet(viewsets.ModelViewSet[PossuiContato]):
         grau_parentesco = dados.pop("grau_parentesco")
         tipo_contato = dados.pop("tipo_contato")
 
-        with transaction.atomic():
+        # A transação abre no banco onde as gravações vão cair. Sem o `using`, ela
+        # abriria no `default` enquanto a pessoa e o vínculo iriam para o banco do
+        # testador (ADR 08), e a promessa de "nada é gravado" deixaria de valer.
+        with transaction.atomic(using=router.db_for_write(Pessoa)):
             contato = Pessoa.objects.create(**dados, status_geral=Pessoa.StatusGeral.CONTATO)
             vinculo = PossuiContato.objects.create(
                 paciente_indice=paciente_indice,

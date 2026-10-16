@@ -64,11 +64,10 @@ UNICOS = {"Pessoa": "cartao_sus", "ConfirmacaoDiagnostico": "numero_sinan"}
 LOTE = 500
 
 
-def _recusar_colisoes(modelo: Any, campo: str, normalizar: Normalizador) -> None:
+def _recusar_colisoes(modelo: Any, campo: str, normalizar: Normalizador, banco: str) -> None:
     por_valor: defaultdict[str, list[str]] = defaultdict(list)
-    for pk, valor in modelo.objects.exclude(**{f"{campo}__isnull": True}).values_list(
-        "pk", campo
-    ):
+    registros = modelo.objects.using(banco).exclude(**{f"{campo}__isnull": True})
+    for pk, valor in registros.values_list("pk", campo):
         limpo = normalizar(valor)
         if limpo is not None:
             por_valor[limpo].append(str(pk))
@@ -83,15 +82,20 @@ def _recusar_colisoes(modelo: Any, campo: str, normalizar: Normalizador) -> None
 
 
 def normalizar_legado(apps: Any, schema_editor: Any) -> None:
+    # O banco que está sendo migrado, e não o que o router escolheria: com um banco
+    # por testador (ADR 08), `migrate --database=amanda` normalizaria o `default`.
+    banco = schema_editor.connection.alias
+
     for nome_modelo, campo in UNICOS.items():
         mapa = MAPAS[nome_modelo]
-        _recusar_colisoes(apps.get_model("vigilancia", nome_modelo), campo, mapa[campo])
+        _recusar_colisoes(apps.get_model("vigilancia", nome_modelo), campo, mapa[campo], banco)
 
     for nome_modelo, mapa in MAPAS.items():
         modelo = apps.get_model("vigilancia", nome_modelo)
         campos = list(mapa)
         alterados = []
-        for registro in modelo.objects.only("pk", *campos).iterator(chunk_size=LOTE):
+        registros = modelo.objects.using(banco).only("pk", *campos)
+        for registro in registros.iterator(chunk_size=LOTE):
             mudou = False
             for campo, normalizar in mapa.items():
                 valor = getattr(registro, campo)
@@ -102,7 +106,7 @@ def normalizar_legado(apps: Any, schema_editor: Any) -> None:
                         mudou = True
             if mudou:
                 alterados.append(registro)
-        modelo.objects.bulk_update(alterados, campos, batch_size=LOTE)
+        modelo.objects.using(banco).bulk_update(alterados, campos, batch_size=LOTE)
 
 
 class Migration(migrations.Migration):

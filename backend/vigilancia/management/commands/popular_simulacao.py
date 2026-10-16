@@ -15,7 +15,7 @@ from typing import Any
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand, CommandError, CommandParser
-from django.db import transaction
+from django.db import router, transaction
 from django.utils import timezone
 
 from vigilancia.farmacia import avaliar_dispensacao, reacoes_teratogenicas_ativas
@@ -62,7 +62,9 @@ class Command(BaseCommand):
                 raise CommandError("Cancelado; nada foi alterado.")
 
         profissional = User.objects.filter(is_superuser=True).order_by("date_joined").first()
-        with transaction.atomic():
+        # O rollback só desfaz o que estiver no banco da transação: ela precisa abrir
+        # onde a simulação grava (ADR 08), não no `default` por omissão.
+        with transaction.atomic(using=router.db_for_write(Pessoa)):
             apagados = zerar() if opcoes["zerar"] else {}
             popular(timezone.localdate(), profissional)
             problemas = verificar_consistencia()

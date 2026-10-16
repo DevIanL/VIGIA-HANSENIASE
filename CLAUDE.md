@@ -139,6 +139,10 @@ VIGIA-HANSENIASE/
   clínico só perde espaço sobrando, a caixa não muda. O `save()` e o `SerializerNormalizado`
   (antes da validação) aplicam o mesmo mapa. Campo de texto novo entra no mapa.
 - **Type hints em todo método** — `mypy` roda em modo `strict`.
+- **Todo `transaction.atomic()` declara o banco:** `atomic(using=router.db_for_write(Modelo))`.
+  Com um banco por testador (ADR 08), um `atomic()` puro abre a transação no `default`
+  enquanto as gravações vão para o banco do testador, e o rollback deixa de valer em
+  silêncio. Pelo mesmo motivo, `RunPython` usa `.using(schema_editor.connection.alias)`.
 - `migrations/` e `.venv/` estão fora do ruff e do mypy.
 
 ### Frontend
