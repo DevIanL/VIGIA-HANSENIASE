@@ -28,3 +28,6 @@ celerybeat-schedule*
 # Logs fisicos do backend (backend/logs/ no dev, logs/ montada no servidor)
 backend/logs/
 /logs/
+
+# Backups diarios dos bancos no servidor (deploy/backup.sh): dados clinicos
+/backups/

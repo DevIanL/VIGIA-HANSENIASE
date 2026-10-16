@@ -2,7 +2,7 @@
 
 Coloca o VigiaHanseníase no ar em **https://teste.nodebahia.com.br** para a equipe de
 epidemiologia (Amanda, Leo e Monique), cada um com o próprio banco (ADR 08). Os
-passos 1 a 8 são feitos uma vez; o dia a dia está em [Operação](#operação).
+passos 1 a 9 são feitos uma vez; o dia a dia está em [Operação](#operação).
 
 O servidor é a VPS da Oracle Cloud (`ssh oracle`, Ubuntu 24.04 ARM) que **já hospeda
 outros projetos atrás de um Traefik**: a stack `/opt/stacks/traefik` ocupa as portas 80 e
@@ -120,6 +120,20 @@ de teste (o espelho de usuários).
 docker compose -f docker-compose.homologacao.yml exec backend python manage.py createsuperuser
 ```
 
+## 9. Backup automático
+
+O `deploy/backup.sh` grava todos os bancos em `backups/` e apaga os de mais de 30 dias.
+Cada execução fica registrada em `backups/backup.log`. Rode uma vez à mão e agende no
+cron do usuário `ubuntu`. A VPS está em UTC, então `0 6` é 03:00 de São Paulo, antes do
+alerta da PQT das 06:00.
+
+```bash
+cd /opt/vigia-hanseniase
+deploy/backup.sh                     # ... backup ok: backups/vigia-AAAA-MM-DD_HHMM.sql.gz
+( crontab -l 2>/dev/null; echo '0 6 * * * /opt/vigia-hanseniase/deploy/backup.sh >/dev/null 2>&1' ) | crontab -
+crontab -l                           # confira a linha
+```
+
 ---
 
 ## Operação
@@ -186,6 +200,38 @@ docker compose -f docker-compose.homologacao.yml exec db psql -U vigia -d vigia_
 
 ### Backup
 
+Roda sozinho todo dia às 03:00 (passo 9). Para conferir, ou para fazer um agora:
+
 ```bash
-docker compose -f docker-compose.homologacao.yml exec -T db pg_dumpall -U vigia > backup-$(date +%F).sql
+cd /opt/vigia-hanseniase
+tail backups/backup.log      # uma linha por execução: "backup ok" ou "backup FALHOU"
+ls -lh backups/              # os dos últimos 30 dias
+deploy/backup.sh             # um backup agora, antes de uma operação arriscada
 ```
+
+Os backups ficam na mesma VPS. Eles protegem de um erro de operação, não da perda do
+servidor. Para guardar uma cópia na sua máquina:
+
+```bash
+scp oracle:/opt/vigia-hanseniase/backups/vigia-AAAA-MM-DD_HHMM.sql.gz .
+```
+
+### Restaurar um backup
+
+Volta **todos** os bancos ao momento do backup: contas, feedbacks, auditoria e o de
+cada testador. O que foi registrado depois se perde, então o primeiro comando guarda o
+estado atual.
+
+```bash
+cd /opt/vigia-hanseniase
+deploy/backup.sh
+docker compose -f docker-compose.homologacao.yml stop backend celery-worker celery-beat frontend
+gunzip -c backups/vigia-AAAA-MM-DD_HHMM.sql.gz \
+    | docker compose -f docker-compose.homologacao.yml exec -T db psql -U vigia -d postgres -q
+./deploy.sh
+```
+
+A conexão é no banco `postgres` porque o backup apaga e recria os outros. Os únicos
+erros esperados são `current user cannot be dropped` e `role "vigia" already exists`: o
+usuário que restaura é o mesmo que o backup recria. Diante de qualquer outro erro, pare
+e investigue antes de subir o sistema.
