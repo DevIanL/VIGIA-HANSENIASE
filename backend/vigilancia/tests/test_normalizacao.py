@@ -102,9 +102,7 @@ def test_api_grava_na_forma_canonica(cliente: Client, unidade: UnidadeSaude) -> 
     assert (unidade.nome_unidade, unidade.bairro) == ("CMPDS", "Centro")
 
 
-def test_cartao_com_mascara_nao_fura_a_unicidade(
-    cliente: Client, unidade: UnidadeSaude
-) -> None:
+def test_cartao_com_mascara_nao_fura_a_unicidade(cliente: Client, unidade: UnidadeSaude) -> None:
     Pessoa.objects.create(
         nome_completo="Ana",
         data_nascimento="1990-01-01",
@@ -153,6 +151,14 @@ def test_cpf_em_branco_e_recusado(cliente: Client, unidade: UnidadeSaude, cpf: s
     assert "cpf" in resposta.json()
 
 
+def test_cadastro_sem_campo_cpf_e_recusado(cliente: Client, unidade: UnidadeSaude) -> None:
+    dados = _cadastro(unidade)
+    dados.pop("cpf")
+    resposta = cliente.post("/api/pessoas/", dados, content_type="application/json")
+    assert resposta.status_code == 400
+    assert "cpf" in resposta.json()
+
+
 def test_cpf_repetido_e_recusado(cliente: Client, unidade: UnidadeSaude) -> None:
     Pessoa.objects.create(
         nome_completo="Ana",
@@ -195,7 +201,9 @@ def test_migracao_corrige_o_legado(unidade: UnidadeSaude) -> None:
 
     pessoa.refresh_from_db()
     assert (pessoa.nome_completo, pessoa.telefone, pessoa.cartao_sus) == (
-        "João dos Santos", "8533334444", None,
+        "João dos Santos",
+        "8533334444",
+        None,
     )
 
 
@@ -213,8 +221,11 @@ def test_migracao_para_se_a_limpeza_duplicar_cartao(unidade: UnidadeSaude) -> No
 
 def test_busca_ignora_acento(cliente: Client, unidade: UnidadeSaude) -> None:
     Pessoa.objects.create(
-        nome_completo="José da Conceição", data_nascimento="1990-01-01", sexo="M",
-        unidade=unidade, bairro="São João",
+        nome_completo="José da Conceição",
+        data_nascimento="1990-01-01",
+        sexo="M",
+        unidade=unidade,
+        bairro="São João",
     )
 
     def achados(consulta: str) -> int:

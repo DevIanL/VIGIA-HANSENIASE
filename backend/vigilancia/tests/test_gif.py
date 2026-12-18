@@ -94,7 +94,7 @@ def test_ficha_completa_normal_e_grau_zero() -> None:
 # ---------------------------------------------------------------------- Olhos
 
 
-@pytest.mark.parametrize("achado", ["ectropio", "triquiase", "opacidade_corneana"])
+@pytest.mark.parametrize("achado", ["ectropio", "triquiase", "opacidade_corneana", "lagoftalmo"])
 def test_deformidade_ocular_visivel_e_grau_2(achado: str) -> None:
     ficha = ficha_em_branco()
     olho(ficha, "esquerdo")[achado] = True
@@ -102,16 +102,18 @@ def test_deformidade_ocular_visivel_e_grau_2(achado: str) -> None:
     assert gif(ficha)[0] == 2
 
 
-def test_fenda_ao_fechar_com_forca_e_lagoftalmo_grau_2() -> None:
+@pytest.mark.parametrize("campo", ["fenda_mm", "fenda_sem_forca_mm"])
+def test_fenda_ao_fechar_olhos_e_lagoftalmo_grau_2(campo: str) -> None:
     ficha = ficha_em_branco()
-    olho(ficha)["fenda_mm"] = 2
+    olho(ficha)[campo] = 2
 
     assert gif(ficha)[0] == 2
 
 
-def test_fenda_zero_nao_e_lagoftalmo() -> None:
+@pytest.mark.parametrize("campo", ["fenda_mm", "fenda_sem_forca_mm"])
+def test_fenda_zero_nao_e_lagoftalmo(campo: str) -> None:
     ficha = ficha_em_branco()
-    olho(ficha)["fenda_mm"] = 0
+    olho(ficha)[campo] = 0
 
     assert gif(ficha)[0] == 0
 

@@ -13,6 +13,7 @@ from vigilancia.models import (
     ConfirmacaoDiagnostico,
     DispensacaoReacao,
     Pessoa,
+    PossuiContato,
     ReacaoHansenica,
     UnidadeSaude,
 )
@@ -103,10 +104,104 @@ def test_simulacao_tem_cpf_em_todos_os_cadastros_e_reseta_dispensacao() -> None:
 
     reacao = ReacaoHansenica.objects.filter(data_fim__isnull=True).first()
     assert reacao is not None
-    DispensacaoReacao.objects.create(
-        reacao=reacao, medicacao=reacao.medicacao, quantidade=1
-    )
+    DispensacaoReacao.objects.create(reacao=reacao, medicacao=reacao.medicacao, quantidade=1)
 
     zerar()
     assert not Pessoa.objects.exists()
     assert not DispensacaoReacao.objects.exists()
+
+
+@pytest.mark.parametrize("origem", ["ESPECIALISTA_PRIVADO", "UNIDADE_HOSPITALAR"])
+def test_novas_origens_e_observacoes_na_triagem(paciente: Pessoa, origem: str) -> None:
+    cliente = Client()
+    cliente.force_login(User.objects.create_user("cadastro"))
+    resposta = cliente.post(
+        "/api/triagens/",
+        {
+            "pessoa": str(paciente.pk),
+            "origem_encaminhamento": origem,
+            "observacoes_iniciais": "Observação de validação",
+        },
+        content_type="application/json",
+    )
+    assert resposta.status_code == 201, resposta.content
+    assert resposta.json()["origem_encaminhamento"] == origem
+    assert resposta.json()["observacoes_iniciais"] == "Observação de validação"
+
+
+@pytest.mark.parametrize(
+    "campo", ["alergias_medicamentosas", "comorbidades", "medicamentos_em_uso"]
+)
+def test_historico_exige_descricao_se_sim(paciente: Pessoa, campo: str) -> None:
+    cliente = Client()
+    cliente.force_login(User.objects.create_user("cadastro"))
+    url = f"/api/pessoas/{paciente.pk}/"
+    descricao = f"descricao_{campo}"
+    invalida = cliente.patch(url, {campo: True}, content_type="application/json")
+    assert invalida.status_code == 400
+    assert descricao in invalida.json()
+    gravada = cliente.patch(
+        url, {campo: True, descricao: "Detalhe fictício"}, content_type="application/json"
+    )
+    assert gravada.status_code == 200
+    assert gravada.json()[campo] is True
+    assert gravada.json()[descricao] == "Detalhe fictício"
+    limpa = cliente.patch(url, {campo: False}, content_type="application/json")
+    assert limpa.status_code == 200
+    assert limpa.json()[descricao] == ""
+
+
+@pytest.mark.parametrize("conduta", ["BCG_VP", "BCG_VA", "AVALIACAO_MEDICA", "OUTROS"])
+def test_novas_condutas_de_contato(paciente: Pessoa, conduta: str) -> None:
+    contato = Pessoa.objects.create(
+        nome_completo="Contato fictício",
+        data_nascimento=date(1995, 1, 1),
+        sexo=Pessoa.Sexo.MASCULINO,
+        unidade=paciente.unidade,
+        cpf="11144477735",
+    )
+    vinculo = PossuiContato.objects.create(
+        paciente_indice=paciente, contato=contato, grau_parentesco="FILHO"
+    )
+    cliente = Client()
+    cliente.force_login(User.objects.create_user("vigilancia"))
+    url = f"/api/contatos/{vinculo.pk}/"
+    dados = {"desfecho_conduta": conduta}
+    if conduta == "OUTROS":
+        invalida = cliente.patch(url, dados, content_type="application/json")
+        assert invalida.status_code == 400
+        dados["conduta_outra"] = "Conduta fictícia"
+    resposta = cliente.patch(url, dados, content_type="application/json")
+    assert resposta.status_code == 200, resposta.content
+    assert resposta.json()["desfecho_conduta"] == conduta
+    assert resposta.json()["conduta_outra"] == dados.get("conduta_outra", "")
+
+
+@pytest.mark.parametrize(
+    ("especialidade", "dados"),
+    [
+        ("AVALIACAO_MEDICA", {"avaliacao": "Avaliação fictícia", "conduta": "Conduta fictícia"}),
+        (
+            "TECNICO_ENFERMAGEM",
+            {
+                "pressao_sistolica": 120,
+                "pressao_diastolica": 80,
+                "peso": 65.5,
+                "glicemia_capilar": 100,
+            },
+        ),
+    ],
+)
+def test_novas_fichas_multidisciplinares_persistem_dados(
+    paciente: Pessoa, especialidade: str, dados: dict[str, object]
+) -> None:
+    cliente = Client()
+    cliente.force_login(User.objects.create_user("equipe"))
+    resposta = cliente.post(
+        "/api/atendimentos-multidisciplinares/",
+        {"pessoa": str(paciente.pk), "especialidade": especialidade, "dados_atendimento": dados},
+        content_type="application/json",
+    )
+    assert resposta.status_code == 201, resposta.content
+    assert resposta.json()["especialidade"] == especialidade
+    assert resposta.json()["dados_atendimento"] == dados
