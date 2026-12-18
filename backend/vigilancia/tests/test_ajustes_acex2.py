@@ -4,16 +4,19 @@ from decimal import Decimal
 import pytest
 from django.contrib.auth.models import User
 from django.test import Client
+from django.utils import timezone
 
 from vigilancia.indicadores import proxima_baciloscopia
 from vigilancia.models import (
     AcompanhamentoPosAlta,
     AtendimentoTriagem,
     ConfirmacaoDiagnostico,
+    DispensacaoReacao,
     Pessoa,
     ReacaoHansenica,
     UnidadeSaude,
 )
+from vigilancia.simulacao import popular, zerar
 
 pytestmark = pytest.mark.django_db
 
@@ -91,3 +94,19 @@ def test_farmacia_inclui_reacao_pos_alta_e_bloqueia_talidomida(paciente: Pessoa)
     resposta = cliente.post(url, dados, content_type="application/json")
     assert resposta.status_code == 201, resposta.content
     assert resposta.json()["medicacao"] == "PREDNISONA"
+
+
+def test_simulacao_tem_cpf_em_todos_os_cadastros_e_reseta_dispensacao() -> None:
+    popular(timezone.localdate(), None)
+    assert Pessoa.objects.exists()
+    assert not Pessoa.objects.filter(cpf__isnull=True).exists()
+
+    reacao = ReacaoHansenica.objects.filter(data_fim__isnull=True).first()
+    assert reacao is not None
+    DispensacaoReacao.objects.create(
+        reacao=reacao, medicacao=reacao.medicacao, quantidade=1
+    )
+
+    zerar()
+    assert not Pessoa.objects.exists()
+    assert not DispensacaoReacao.objects.exists()

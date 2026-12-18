@@ -34,6 +34,7 @@ from vigilancia.models import (
     AvaliacaoClinica,
     AvaliacaoNeurologica,
     ConfirmacaoDiagnostico,
+    DispensacaoReacao,
     InvestigacaoLaboratorial,
     Lesao,
     MonitoramentoContato,
@@ -76,6 +77,7 @@ Origem = AtendimentoTriagem.OrigemEncaminhamento
 ORDEM_DE_EXCLUSAO: Final[tuple[type[models.Model], ...]] = (
     AcompanhamentoPosAlta,
     RegistroDose,
+    DispensacaoReacao,
     ReacaoHansenica,
     ValidacaoPlanejamentoFamiliar,
     AtendimentoMultidisciplinar,
@@ -393,7 +395,7 @@ class Simulacao:
                 data_nascimento=self._nascimento(idade, n),
                 sexo=sexo,
                 cartao_sus=f"{700_000_000_000_000 + n * 7_919:015d}" if adulto else None,
-                cpf=cpf_ficticio(n) if adulto else None,
+                cpf=cpf_ficticio(n),
                 telefone=indice.telefone,
                 estado_civil=(
                     indice.estado_civil
