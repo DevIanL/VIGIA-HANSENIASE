@@ -25,6 +25,7 @@ from django.utils import timezone
 
 from vigilancia.farmacia import avaliar_dispensacao, reacoes_teratogenicas_ativas
 from vigilancia.models import (
+    AcompanhamentoPosAlta,
     AtendimentoMultidisciplinar,
     AtendimentoTriagem,
     AvaliacaoClinica,
@@ -88,6 +89,40 @@ def aniversario(inicio: date, anos: int) -> date:
         return inicio.replace(year=inicio.year + anos)
     except ValueError:
         return inicio.replace(year=inicio.year + anos, day=28)
+
+
+def proxima_baciloscopia(ficha: ConfirmacaoDiagnostico) -> date | None:
+    """Data de repetição: na alta e, enquanto positiva, um ano após o último exame."""
+    if ficha.data_alta is None or ficha.tipo_alta != TipoAlta.CURA:
+        return None
+    ultimo = ficha.data_alta
+    positivo = None if ficha.baciloscopia_alta is None else ficha.baciloscopia_alta > 0
+    for acompanhamento in sorted(
+        ficha.acompanhamentos_pos_alta.all(), key=lambda a: (a.data_avaliacao, a.ano_acompanhamento)
+    ):
+        if acompanhamento.data_avaliacao < ficha.data_alta:
+            continue
+        if (
+            acompanhamento.resultado_baciloscopia
+            == AcompanhamentoPosAlta.ResultadoBaciloscopia.NEGATIVA
+        ):
+            positivo = False
+            ultimo = acompanhamento.data_avaliacao
+        elif (
+            acompanhamento.resultado_baciloscopia
+            == AcompanhamentoPosAlta.ResultadoBaciloscopia.POSITIVA
+        ):
+            positivo = True
+            ultimo = acompanhamento.data_avaliacao
+    if positivo is True:
+        return aniversario(ultimo, 1)
+    if (
+        positivo is None
+        and ficha.baciloscopia_diagnostico is not None
+        and ficha.baciloscopia_diagnostico > 0
+    ):
+        return ficha.data_alta
+    return None
 
 
 def proporcao(numerador: int, denominador: int) -> float | None:
@@ -285,6 +320,7 @@ def pendencias_operacionais(hoje: date | None = None) -> list[dict[str, Any]]:
     # Talidomida: a mesma decisão que a farmácia toma no balcão.
     teratogenicas = []
     candidatas = Pessoa.objects.filter(
+        arquivado_em__isnull=True,
         sexo=Pessoa.Sexo.FEMININO,
         reacoes_hansenicas__medicacao__in=ReacaoHansenica.MEDICACOES_TERATOGENICAS,
         reacoes_hansenicas__data_fim__isnull=True,
@@ -299,7 +335,7 @@ def pendencias_operacionais(hoje: date | None = None) -> list[dict[str, Any]]:
     exames = [
         item(e.pessoa, f"{e.get_tipo_exame_display()} há {(hoje - e.data_solicitacao).days} dias")
         for e in InvestigacaoLaboratorial.objects.filter(
-            status=InvestigacaoLaboratorial.Status.SOLICITADO
+            status=InvestigacaoLaboratorial.Status.SOLICITADO, pessoa__arquivado_em__isnull=True
         )
         .select_related("pessoa")
         .order_by("data_solicitacao")
@@ -311,13 +347,15 @@ def pendencias_operacionais(hoje: date | None = None) -> list[dict[str, Any]]:
             f"{r.get_tipo_reacao_display()} · {r.get_medicacao_display()} desde "
             f"{r.data_inicio.strftime('%d/%m/%Y')}",
         )
-        for r in ReacaoHansenica.objects.filter(data_fim__isnull=True)
+        for r in ReacaoHansenica.objects.filter(
+            data_fim__isnull=True, pessoa__arquivado_em__isnull=True
+        )
         .select_related("pessoa")
         .order_by("data_inicio")
     ]
 
     curados = ConfirmacaoDiagnostico.objects.filter(
-        tipo_alta=ConfirmacaoDiagnostico.TipoAlta.CURA
+        tipo_alta=ConfirmacaoDiagnostico.TipoAlta.CURA, pessoa__arquivado_em__isnull=True
     ).select_related("pessoa")
 
     tem_ans_de_alta = AvaliacaoNeurologica.objects.filter(
@@ -332,11 +370,22 @@ def pendencias_operacionais(hoje: date | None = None) -> list[dict[str, Any]]:
     ]
 
     pos_alta_vencido = []
+    baciloscopias_pendentes = []
     for ficha in curados.filter(pessoa__status_geral=Pessoa.StatusGeral.POS_ALTA).prefetch_related(
         "acompanhamentos_pos_alta"
     ):
         if ficha.data_alta is None:
             continue
+        vencimento_exame = proxima_baciloscopia(ficha)
+        if vencimento_exame is not None and vencimento_exame <= hoje:
+            etapa = (
+                "Baciloscopia da alta"
+                if ficha.baciloscopia_alta is None and vencimento_exame == ficha.data_alta
+                else "Baciloscopia anual"
+            )
+            baciloscopias_pendentes.append(
+                item(ficha.pessoa, f"{etapa} — prevista para {vencimento_exame:%d/%m/%Y}")
+            )
         feitos = {a.ano_acompanhamento for a in ficha.acompanhamentos_pos_alta.all()}
         for ano in range(1, ANOS_CONTROLE_POS_ALTA + 1):
             vencimento = aniversario(ficha.data_alta, ano)
@@ -354,7 +403,10 @@ def pendencias_operacionais(hoje: date | None = None) -> list[dict[str, Any]]:
     sem_teste = [
         item(v.contato, f"contato de {v.paciente_indice.nome_completo}")
         for v in PossuiContato.objects.filter(
-            resultado_teste_rapido="", contato__status_geral=Pessoa.StatusGeral.CONTATO
+            resultado_teste_rapido="",
+            contato__status_geral=Pessoa.StatusGeral.CONTATO,
+            contato__arquivado_em__isnull=True,
+            paciente_indice__arquivado_em__isnull=True,
         ).select_related("contato", "paciente_indice")
     ]
 
@@ -378,6 +430,13 @@ def pendencias_operacionais(hoje: date | None = None) -> list[dict[str, Any]]:
             "Retorno da PQT se aproximando",
             "Entre o 21º e o 28º dia desde a última dose.",
             fila(SITUACAO_AMARELO),
+            "media",
+        ),
+        pendencia(
+            "baciloscopia_pendente",
+            "Repetição da baciloscopia",
+            "Exame da alta pendente ou repetição anual vencida após resultado positivo.",
+            baciloscopias_pendentes,
             "media",
         ),
         pendencia(

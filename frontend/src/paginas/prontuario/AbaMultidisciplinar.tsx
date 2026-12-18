@@ -39,6 +39,8 @@ const PERFIL_DA_ABA: Record<Especialidade, string> = {
   SERVICO_SOCIAL: "Serviço Social",
   FISIOTERAPIA: "Fisioterapia",
   PSICOLOGIA: "Psicologia",
+  AVALIACAO_MEDICA: "Avaliação médica",
+  TECNICO_ENFERMAGEM: "Técnico de enfermagem",
 };
 
 function Formulario({
@@ -86,9 +88,7 @@ function Formulario({
       aoGravar(gravado.id_atendimento);
     },
     onError: (e) => {
-      setFalha(
-        e instanceof ErroApi ? e.message : "Não foi possível gravar o atendimento.",
-      );
+      setFalha(e instanceof ErroApi ? e.message : "Não foi possível gravar o atendimento.");
     },
   });
 
@@ -139,11 +139,7 @@ function Formulario({
               : "Salvar atendimento"}
         </button>
         {atendimento === null && (
-          <button
-            type="button"
-            onClick={aoCancelar}
-            className="text-sm text-slate-600 underline"
-          >
+          <button type="button" onClick={aoCancelar} className="text-sm text-slate-600 underline">
             Cancelar
           </button>
         )}
@@ -159,9 +155,7 @@ function Formulario({
 
 export function AbaMultidisciplinar() {
   const paciente = usePacienteDoProntuario();
-  const [especialidade, setEspecialidade] = useState<Especialidade>(
-    Especialidade.SERVICO_SOCIAL,
-  );
+  const [especialidade, setEspecialidade] = useState<Especialidade>(Especialidade.SERVICO_SOCIAL);
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [novo, setNovo] = useState(false);
 
@@ -190,9 +184,7 @@ export function AbaMultidisciplinar() {
   );
   const atual = novo
     ? null
-    : (daEspecialidade.find((a) => a.id_atendimento === escolhido) ??
-      daEspecialidade[0] ??
-      null);
+    : (daEspecialidade.find((a) => a.id_atendimento === escolhido) ?? daEspecialidade[0] ?? null);
 
   return (
     <div className="space-y-5">
@@ -217,9 +209,7 @@ export function AbaMultidisciplinar() {
               }`}
             >
               {o.rotulo}
-              {quantos > 0 && (
-                <span className="ml-1.5 text-xs text-slate-500">({quantos})</span>
-              )}
+              {quantos > 0 && <span className="ml-1.5 text-xs text-slate-500">({quantos})</span>}
             </button>
           );
         })}
@@ -243,9 +233,7 @@ export function AbaMultidisciplinar() {
             >
               {formatarData(a.data_atendimento)}
               {a.profissional_nome && (
-                <span className="ml-1.5 text-xs text-slate-500">
-                  {a.profissional_nome}
-                </span>
+                <span className="ml-1.5 text-xs text-slate-500">{a.profissional_nome}</span>
               )}
             </button>
           ))}

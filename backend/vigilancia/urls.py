@@ -25,9 +25,7 @@ router.register("pessoas", views.PessoaViewSet, basename="pessoa")
 router.register("triagens", views.AtendimentoTriagemViewSet, basename="triagem")
 
 # Fase 2: avaliação clínica e diagnóstico
-router.register(
-    "avaliacoes-clinicas", views.AvaliacaoClinicaViewSet, basename="avaliacao-clinica"
-)
+router.register("avaliacoes-clinicas", views.AvaliacaoClinicaViewSet, basename="avaliacao-clinica")
 router.register("lesoes", views.LesaoViewSet, basename="lesao")
 router.register(
     "avaliacoes-neurologicas",
@@ -67,8 +65,9 @@ router.register(
     views.ValidacaoPlanejamentoFamiliarViewSet,
     basename="validacao-planejamento-familiar",
 )
+router.register("reacoes-hansenicas", views.ReacaoHansenicaViewSet, basename="reacao-hansenica")
 router.register(
-    "reacoes-hansenicas", views.ReacaoHansenicaViewSet, basename="reacao-hansenica"
+    "dispensacoes-reacao", views.DispensacaoReacaoViewSet, basename="dispensacao-reacao"
 )
 router.register(
     "acompanhamentos-pos-alta",

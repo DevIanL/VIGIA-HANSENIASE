@@ -20,6 +20,7 @@ import type {
   IAvaliacaoNeurologica,
   IConfirmacaoDiagnostico,
   IDecisaoDispensacao,
+  IDispensacaoReacao,
   IEstruturaANS,
   IEstruturaMultidisciplinar,
   IFeedbackTeste,
@@ -38,6 +39,7 @@ import type {
   PayloadAvaliacaoNeurologica,
   PayloadCadastroContato,
   PayloadConfirmacaoDiagnostico,
+  PayloadDispensacaoReacao,
   PayloadFeedbackTeste,
   PayloadLesao,
   PayloadMonitoramentoContato,
@@ -96,16 +98,24 @@ export const listarContatosComSintomas = (): Promise<IPaginado<IMonitoramentoCon
 /* ----------------------------------------------------- Cadastro e triagem */
 
 export const listarUnidades = (): Promise<IPaginado<IUnidadeSaude>> =>
-  api.buscar<IPaginado<IUnidadeSaude>>(comParametros("/unidades-saude/", { ordering: "nome_unidade" }));
+  api.buscar<IPaginado<IUnidadeSaude>>(
+    comParametros("/unidades-saude/", { ordering: "nome_unidade" }),
+  );
 
-export const obterPessoa = (id: UUID): Promise<IPessoa> =>
-  api.buscar<IPessoa>(`/pessoas/${id}/`);
+export const obterPessoa = (id: UUID): Promise<IPessoa> => api.buscar<IPessoa>(`/pessoas/${id}/`);
+
+export const obterProntuario = (
+  id: UUID,
+): Promise<{ pessoa: Record<string, unknown> } & Record<string, unknown>> =>
+  api.buscar(`/pessoas/${id}/prontuario/`);
 
 export const criarPessoa = (dados: PayloadPessoa): Promise<IPessoa> =>
   api.criar<IPessoa>("/pessoas/", dados);
 
 export const atualizarPessoa = (id: UUID, dados: Partial<PayloadPessoa>): Promise<IPessoa> =>
   api.atualizar<IPessoa>(`/pessoas/${id}/`, dados);
+
+export const removerPessoa = (id: UUID): Promise<void> => api.remover(`/pessoas/${id}/`);
 
 export const listarTriagens = (
   parametros?: Record<string, string | number | boolean | undefined>,
@@ -118,16 +128,12 @@ export const obterTriagem = (id: UUID): Promise<ITriagem> =>
 export const criarTriagem = (dados: PayloadTriagem): Promise<ITriagem> =>
   api.criar<ITriagem>("/triagens/", dados);
 
-export const atualizarTriagem = (
-  id: UUID,
-  dados: Partial<PayloadTriagem>,
-): Promise<ITriagem> => api.atualizar<ITriagem>(`/triagens/${id}/`, dados);
+export const atualizarTriagem = (id: UUID, dados: Partial<PayloadTriagem>): Promise<ITriagem> =>
+  api.atualizar<ITriagem>(`/triagens/${id}/`, dados);
 
 /* ------------------------------------------- Prontuário: avaliação e lesões */
 
-export const listarAvaliacoesClinicas = (
-  pessoa: UUID,
-): Promise<IPaginado<IAvaliacaoClinica>> =>
+export const listarAvaliacoesClinicas = (pessoa: UUID): Promise<IPaginado<IAvaliacaoClinica>> =>
   api.buscar<IPaginado<IAvaliacaoClinica>>(
     comParametros("/avaliacoes-clinicas/", {
       pessoa,
@@ -135,9 +141,7 @@ export const listarAvaliacoesClinicas = (
     }),
   );
 
-export const criarAvaliacaoClinica = (
-  dados: PayloadAvaliacaoClinica,
-): Promise<IAvaliacaoClinica> =>
+export const criarAvaliacaoClinica = (dados: PayloadAvaliacaoClinica): Promise<IAvaliacaoClinica> =>
   api.criar<IAvaliacaoClinica>("/avaliacoes-clinicas/", dados);
 
 export const atualizarAvaliacaoClinica = (
@@ -147,9 +151,7 @@ export const atualizarAvaliacaoClinica = (
   api.atualizar<IAvaliacaoClinica>(`/avaliacoes-clinicas/${id}/`, dados);
 
 export const listarLesoes = (avaliacao: UUID): Promise<IPaginado<ILesao>> =>
-  api.buscar<IPaginado<ILesao>>(
-    comParametros("/lesoes/", { avaliacao_clinica: avaliacao }),
-  );
+  api.buscar<IPaginado<ILesao>>(comParametros("/lesoes/", { avaliacao_clinica: avaliacao }));
 
 export const criarLesao = (dados: PayloadLesao): Promise<ILesao> =>
   api.criar<ILesao>("/lesoes/", dados);
@@ -193,11 +195,12 @@ export const atualizarAvaliacaoNeurologica = (
 
 /* ------------------------------------------- Confirmação de diagnóstico (SINAN) */
 
-export const listarConfirmacoes = (
-  pessoa: UUID,
-): Promise<IPaginado<IConfirmacaoDiagnostico>> =>
+export const listarConfirmacoes = (pessoa: UUID): Promise<IPaginado<IConfirmacaoDiagnostico>> =>
   api.buscar<IPaginado<IConfirmacaoDiagnostico>>(
-    comParametros("/confirmacoes-diagnostico/", { pessoa, ordering: "-data_notificacao" }),
+    comParametros("/confirmacoes-diagnostico/", {
+      pessoa,
+      ordering: "-data_notificacao",
+    }),
   );
 
 export const criarConfirmacao = (
@@ -235,25 +238,20 @@ export const atualizarAtendimentoMultidisciplinar = (
   id: UUID,
   dados: Partial<PayloadAtendimentoMultidisciplinar>,
 ): Promise<IAtendimentoMultidisciplinar> =>
-  api.atualizar<IAtendimentoMultidisciplinar>(
-    `/atendimentos-multidisciplinares/${id}/`,
-    dados,
-  );
+  api.atualizar<IAtendimentoMultidisciplinar>(`/atendimentos-multidisciplinares/${id}/`, dados);
 
 /* ------------------------------------------------------ Farmácia protegida */
 
 /** Consulta a decisão antes de mostrar o formulário. Ver `IDecisaoDispensacao`. */
-export const consultarDispensacao = (
-  pessoa: UUID,
-  mes?: string,
-): Promise<IDecisaoDispensacao> =>
-  api.buscar<IDecisaoDispensacao>(
-    comParametros("/farmacia/dispensacao/", { pessoa, mes }),
-  );
+export const consultarDispensacao = (pessoa: UUID, mes?: string): Promise<IDecisaoDispensacao> =>
+  api.buscar<IDecisaoDispensacao>(comParametros("/farmacia/dispensacao/", { pessoa, mes }));
 
 export const listarDoses = (confirmacao: UUID): Promise<IPaginado<IRegistroDose>> =>
   api.buscar<IPaginado<IRegistroDose>>(
-    comParametros("/registros-doses/", { confirmacao, ordering: "numero_dose" }),
+    comParametros("/registros-doses/", {
+      confirmacao,
+      ordering: "numero_dose",
+    }),
   );
 
 export const registrarDose = (dados: PayloadRegistroDose): Promise<IRegistroDose> =>
@@ -278,17 +276,12 @@ export const atualizarValidacaoPlanejamento = (
   id: UUID,
   dados: Partial<PayloadValidacaoPlanejamentoFamiliar>,
 ): Promise<IValidacaoPlanejamentoFamiliar> =>
-  api.atualizar<IValidacaoPlanejamentoFamiliar>(
-    `/validacoes-planejamento-familiar/${id}/`,
-    dados,
-  );
+  api.atualizar<IValidacaoPlanejamentoFamiliar>(`/validacoes-planejamento-familiar/${id}/`, dados);
 
 /* ------------------------------------------------- Vigilância de longo prazo */
 
 /** Árvore de contatos de um paciente índice. */
-export const listarContatos = (
-  pacienteIndice: UUID,
-): Promise<IPaginado<IVinculoContato>> =>
+export const listarContatos = (pacienteIndice: UUID): Promise<IPaginado<IVinculoContato>> =>
   api.buscar<IPaginado<IVinculoContato>>(
     comParametros("/contatos/", { paciente_indice: pacienteIndice }),
   );
@@ -299,9 +292,8 @@ export const listarVinculos = (
 ): Promise<IPaginado<IVinculoContato>> =>
   api.buscar<IPaginado<IVinculoContato>>(comParametros("/contatos/", parametros));
 
-export const criarVinculoContato = (
-  dados: PayloadVinculoContato,
-): Promise<IVinculoContato> => api.criar<IVinculoContato>("/contatos/", dados);
+export const criarVinculoContato = (dados: PayloadVinculoContato): Promise<IVinculoContato> =>
+  api.criar<IVinculoContato>("/contatos/", dados);
 
 /** Cadastra a pessoa já como contato do paciente índice, numa transação só. */
 export const cadastrarContato = (dados: PayloadCadastroContato): Promise<IVinculoContato> =>
@@ -312,11 +304,12 @@ export const atualizarVinculoContato = (
   dados: Partial<PayloadVinculoContato>,
 ): Promise<IVinculoContato> => api.atualizar<IVinculoContato>(`/contatos/${id}/`, dados);
 
-export const listarMonitoramentos = (
-  pessoa: UUID,
-): Promise<IPaginado<IMonitoramentoContato>> =>
+export const listarMonitoramentos = (pessoa: UUID): Promise<IPaginado<IMonitoramentoContato>> =>
   api.buscar<IPaginado<IMonitoramentoContato>>(
-    comParametros("/monitoramentos-contato/", { pessoa, ordering: "mes_acompanhamento" }),
+    comParametros("/monitoramentos-contato/", {
+      pessoa,
+      ordering: "mes_acompanhamento",
+    }),
   );
 
 export const registrarMonitoramento = (
@@ -329,15 +322,23 @@ export const listarReacoes = (pessoa: UUID): Promise<IPaginado<IReacaoHansenica>
     comParametros("/reacoes-hansenicas/", { pessoa, ordering: "-data_inicio" }),
   );
 
-export const registrarReacao = (
-  dados: PayloadReacaoHansenica,
-): Promise<IReacaoHansenica> => api.criar<IReacaoHansenica>("/reacoes-hansenicas/", dados);
+export const registrarReacao = (dados: PayloadReacaoHansenica): Promise<IReacaoHansenica> =>
+  api.criar<IReacaoHansenica>("/reacoes-hansenicas/", dados);
 
 export const atualizarReacao = (
   id: UUID,
   dados: Partial<PayloadReacaoHansenica>,
 ): Promise<IReacaoHansenica> =>
   api.atualizar<IReacaoHansenica>(`/reacoes-hansenicas/${id}/`, dados);
+
+export const listarDispensacoesReacao = (pessoa: UUID): Promise<IPaginado<IDispensacaoReacao>> =>
+  api.buscar<IPaginado<IDispensacaoReacao>>(
+    comParametros("/dispensacoes-reacao/", { reacao__pessoa: pessoa }),
+  );
+
+export const registrarDispensacaoReacao = (
+  dados: PayloadDispensacaoReacao,
+): Promise<IDispensacaoReacao> => api.criar<IDispensacaoReacao>("/dispensacoes-reacao/", dados);
 
 export const listarAcompanhamentosPosAlta = (
   confirmacao: UUID,
@@ -353,6 +354,12 @@ export const registrarAcompanhamentoPosAlta = (
   dados: PayloadAcompanhamentoPosAlta,
 ): Promise<IAcompanhamentoPosAlta> =>
   api.criar<IAcompanhamentoPosAlta>("/acompanhamentos-pos-alta/", dados);
+
+export const atualizarAcompanhamentoPosAlta = (
+  id: UUID,
+  dados: PayloadAcompanhamentoPosAlta,
+): Promise<IAcompanhamentoPosAlta> =>
+  api.atualizar<IAcompanhamentoPosAlta>(`/acompanhamentos-pos-alta/${id}/`, dados);
 
 /* ------------------------------------------------ Versão de testes (ADR 08) */
 

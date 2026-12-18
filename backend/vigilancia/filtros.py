@@ -17,10 +17,11 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from django.db.models import OuterRef, QuerySet, Subquery
+from django.db.models import OuterRef, Q, QuerySet, Subquery
 from django.utils import timezone
 from django_filters.rest_framework import (
     BaseInFilter,
+    BooleanFilter,
     CharFilter,
     ChoiceFilter,
     DateFilter,
@@ -142,6 +143,8 @@ class FiltroPessoa(FilterSet):  # type: ignore[misc]
     cor__in = ListaDeEscolhasFilter(field_name="cor", choices=Pessoa.Cor.choices)
     idade_min = _filtro_de_idade("filtrar_idade_min")
     idade_max = _filtro_de_idade("filtrar_idade_max")
+    farmacia_ativa = BooleanFilter(method="filtrar_farmacia_ativa")
+    somente_pacientes = BooleanFilter(method="filtrar_somente_pacientes")
 
     # --- Território ---
     unidade__in = ListaDeUUIDsFilter(field_name="unidade")
@@ -176,6 +179,25 @@ class FiltroPessoa(FilterSet):  # type: ignore[misc]
     class Meta:
         model = Pessoa
         fields = ("status_geral", "sexo", "unidade", "gestante")
+
+    def filtrar_farmacia_ativa(
+        self, queryset: QuerySet[Pessoa], nome: str, valor: bool
+    ) -> QuerySet[Pessoa]:
+        if not valor:
+            return queryset
+        return queryset.filter(
+            Q(status_geral=Pessoa.StatusGeral.EM_TRATAMENTO)
+            | Q(reacoes_hansenicas__data_fim__isnull=True, reacoes_hansenicas__isnull=False)
+        ).distinct()
+
+    def filtrar_somente_pacientes(
+        self, queryset: QuerySet[Pessoa], nome: str, valor: bool
+    ) -> QuerySet[Pessoa]:
+        if not valor:
+            return queryset
+        return queryset.exclude(
+            status_geral__in=(Pessoa.StatusGeral.CONTATO, Pessoa.StatusGeral.MONITORAMENTO)
+        )
 
     def filtrar_idade_min(
         self, queryset: QuerySet[Pessoa], nome: str, valor: Decimal
@@ -289,6 +311,4 @@ class FiltroContato(FilterSet):  # type: ignore[misc]
         self, queryset: QuerySet[PossuiContato], nome: str, valor: list[str]
     ) -> QuerySet[PossuiContato]:
         campo = nome.removesuffix("__in")
-        return queryset.filter(
-            **{f"{campo}__in": ["" if v == SEM_REGISTRO else v for v in valor]}
-        )
+        return queryset.filter(**{f"{campo}__in": ["" if v == SEM_REGISTRO else v for v in valor]})

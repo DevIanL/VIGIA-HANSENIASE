@@ -19,6 +19,8 @@ import { Link } from "react-router-dom";
 
 import { ErroApi } from "../../api/cliente";
 import {
+  atualizarAcompanhamentoPosAlta,
+  atualizarReacao,
   atualizarVinculoContato,
   cadastrarContato,
   criarVinculoContato,
@@ -125,7 +127,7 @@ function Monitoramentos({ pessoa }: { pessoa: string }) {
           value={mes}
           onChange={(e) => setMes(Number(e.target.value) as MesAcompanhamento)}
         >
-          {[3, 6, 12].map((m) => (
+          {[0, 3, 6, 12].map((m) => (
             <option key={m} value={m}>
               {m} meses
             </option>
@@ -164,6 +166,14 @@ function Monitoramentos({ pessoa }: { pessoa: string }) {
 function CartaoContato({ vinculo }: { vinculo: IVinculoContato }) {
   const cliente = useQueryClient();
   const [aberto, setAberto] = useState(false);
+  const [conduta, setConduta] = useState<DesfechoConduta | "">(vinculo.desfecho_conduta);
+  const [outra, setOutra] = useState(vinculo.conduta_outra);
+  const escolhas = [
+    DesfechoConduta.BCG_VP,
+    DesfechoConduta.BCG_VA,
+    DesfechoConduta.AVALIACAO_MEDICA,
+    DesfechoConduta.OUTROS,
+  ];
 
   const atualizar = useMutation({
     mutationFn: (dados: Partial<IVinculoContato>) =>
@@ -174,7 +184,9 @@ function CartaoContato({ vinculo }: { vinculo: IVinculoContato }) {
   const reagente = vinculo.resultado_teste_rapido === ResultadoTesteRapido.REAGENTE;
 
   return (
-    <li className={`rounded-lg border p-3 ${reagente ? "border-amber-300 bg-amber-50/50" : "border-slate-200 bg-white"}`}>
+    <li
+      className={`rounded-lg border p-3 ${reagente ? "border-amber-300 bg-amber-50/50" : "border-slate-200 bg-white"}`}
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <Link
@@ -190,7 +202,13 @@ function CartaoContato({ vinculo }: { vinculo: IVinculoContato }) {
         </div>
         <button
           type="button"
-          onClick={() => setAberto((a) => !a)}
+          onClick={() => {
+            if (!aberto) {
+              setConduta(vinculo.desfecho_conduta);
+              setOutra(vinculo.conduta_outra);
+            }
+            setAberto((a) => !a);
+          }}
           className="text-sm text-teal-700 underline"
         >
           {aberto ? "Fechar" : "Abrir"}
@@ -207,9 +225,8 @@ function CartaoContato({ vinculo }: { vinculo: IVinculoContato }) {
         {vinculo.data_teste_rapido && <span>{formatarData(vinculo.data_teste_rapido)}</span>}
         <span>
           Conduta:{" "}
-          {vinculo.desfecho_conduta
-            ? RotuloDesfechoConduta[vinculo.desfecho_conduta]
-            : "—"}
+          {vinculo.desfecho_conduta ? RotuloDesfechoConduta[vinculo.desfecho_conduta] : "—"}
+          {vinculo.conduta_outra && ` — ${vinculo.conduta_outra}`}
         </span>
       </div>
 
@@ -239,29 +256,48 @@ function CartaoContato({ vinculo }: { vinculo: IVinculoContato }) {
               id={`dc-${vinculo.id_possui_contato}`}
               rotulo="Conduta"
               larguraClasse="sm:col-span-3"
-              value={vinculo.desfecho_conduta}
-              onChange={(e) =>
-                atualizar.mutate({
-                  desfecho_conduta: e.target.value as DesfechoConduta | "",
-                })
-              }
+              value={conduta}
+              onChange={(e) => setConduta(e.target.value as DesfechoConduta | "")}
             >
               <option value="">—</option>
-              {opcoes(RotuloDesfechoConduta).map((o) => (
-                <option key={o.valor} value={o.valor}>
-                  {o.rotulo}
+              {vinculo.desfecho_conduta &&
+                !escolhas.some((v) => v === vinculo.desfecho_conduta) && (
+                  <option value={vinculo.desfecho_conduta} disabled>
+                    {RotuloDesfechoConduta[vinculo.desfecho_conduta]} (registro anterior)
+                  </option>
+                )}
+              {escolhas.map((valor) => (
+                <option key={valor} value={valor}>
+                  {RotuloDesfechoConduta[valor]}
                 </option>
               ))}
             </Selecao>
+            {conduta === DesfechoConduta.OUTROS && (
+              <Campo
+                id={`outra-conduta-${vinculo.id_possui_contato}`}
+                rotulo="Especifique a conduta"
+                required
+                larguraClasse="sm:col-span-6"
+                value={outra}
+                onChange={(e) => setOutra(e.target.value)}
+              />
+            )}
+            <button
+              type="button"
+              className="rounded-md border border-teal-600 px-3 py-1.5 text-sm text-teal-800 disabled:opacity-50 sm:col-span-3"
+              disabled={
+                atualizar.isPending || (conduta === DesfechoConduta.OUTROS && !outra.trim())
+              }
+              onClick={() =>
+                atualizar.mutate({
+                  desfecho_conduta: conduta,
+                  conduta_outra: conduta === DesfechoConduta.OUTROS ? outra : "",
+                })
+              }
+            >
+              Salvar conduta
+            </button>
           </div>
-
-          {reagente && (
-            <p className="rounded-md bg-amber-100 px-3 py-2 text-xs text-amber-900">
-              Teste reagente coloca este contato em <strong>monitoramento
-              preventivo</strong>. Ele só vira paciente ativo se apresentar sintoma
-              clínico — registre as avaliações abaixo.
-            </p>
-          )}
 
           <Monitoramentos pessoa={vinculo.contato} />
         </div>
@@ -312,6 +348,7 @@ function SecaoContatos({ paciente }: { paciente: IPessoa }) {
         data_teste_rapido: null,
         resultado_teste_rapido: "",
         desfecho_conduta: "",
+        conduta_outra: "",
       }),
     onSuccess: async () => {
       fechar();
@@ -345,14 +382,15 @@ function SecaoContatos({ paciente }: { paciente: IPessoa }) {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="font-semibold">Árvore de contatos</h3>
         <span className="text-xs text-slate-500">
-          {contar(lista.length, "contato")} mapeado{lista.length === 1 ? "" : "s"}
+          {contar(lista.length, "contato")} mapeado
+          {lista.length === 1 ? "" : "s"}
         </span>
       </div>
 
       {lista.length === 0 ? (
         <EstadoVazio compacto>
-          Nenhum coabitante mapeado ainda. Clique em <strong>Mapear contato</strong> para
-          começar a árvore.
+          Nenhum coabitante mapeado ainda. Clique em <strong>Mapear contato</strong> para começar a
+          árvore.
         </EstadoVazio>
       ) : (
         <ul className="space-y-2">
@@ -402,9 +440,9 @@ function SecaoContatos({ paciente }: { paciente: IPessoa }) {
               className="space-y-4"
             >
               <p className="rounded-md bg-cyan-50 px-3 py-2 text-xs text-cyan-900">
-                O contato entra como <strong>contato em vigilância</strong> — não como
-                suspeito. Endereço, UBS e ACS vêm da casa de {paciente.nome_completo};
-                corrija se for contato social.
+                O contato entra como <strong>contato em vigilância</strong> — não como suspeito.
+                Endereço, UBS e ACS vêm da casa de {paciente.nome_completo}; corrija se for contato
+                social.
               </p>
               <FichaCadastral
                 ficha={ficha}
@@ -475,12 +513,16 @@ function SecaoReacoes({ paciente }: { paciente: string }) {
   const [aberto, setAberto] = useState(false);
   const [tipo, setTipo] = useState<TipoReacao>(TipoReacao.TIPO_1);
   const [medicacao, setMedicacao] = useState<Medicacao | "">("");
+  const [medicacaoOutra, setMedicacaoOutra] = useState("");
   const [inicio, setInicio] = useState(hojeISO());
+  const [editando, setEditando] = useState<string | null>(null);
 
   function fechar() {
     setAberto(false);
+    setEditando(null);
     setTipo(TipoReacao.TIPO_1);
     setMedicacao("");
+    setMedicacaoOutra("");
     setInicio(hojeISO());
   }
 
@@ -488,18 +530,29 @@ function SecaoReacoes({ paciente }: { paciente: string }) {
     queryKey: ["reacoes", paciente],
     queryFn: () => listarReacoes(paciente),
   });
+  const encerrar = useMutation({
+    mutationFn: (id: string) => atualizarReacao(id, { data_fim: hojeISO() }),
+    onSuccess: () => cliente.invalidateQueries(),
+  });
 
   const gravar = useMutation({
-    mutationFn: () =>
-      registrarReacao({
-        pessoa: paciente,
+    mutationFn: () => {
+      const dados = {
         tipo_reacao: tipo,
         data_inicio: inicio,
-        data_fim: null,
         medicacao,
-        conduta: "",
-        confirmacao: null,
-      }),
+        medicacao_outra: medicacao === Medicacao.OUTRA ? medicacaoOutra : "",
+      };
+      return editando
+        ? atualizarReacao(editando, dados)
+        : registrarReacao({
+            ...dados,
+            pessoa: paciente,
+            data_fim: null,
+            conduta: "",
+            confirmacao: null,
+          });
+    },
     onSuccess: async () => {
       fechar();
       await cliente.invalidateQueries();
@@ -513,8 +566,8 @@ function SecaoReacoes({ paciente }: { paciente: string }) {
       <h3 className="font-semibold">Reações hansênicas</h3>
       <p className="text-xs text-slate-500">
         Tratamento paralelo à PQT. A classificação entre <strong>reação</strong> e{" "}
-        <strong>recidiva</strong> é calculada pela distância até a última cura — até 5
-        anos é reação; depois, recidiva, que exige notificação SINAN nova.
+        <strong>recidiva</strong> é calculada pela distância até a última cura — até 5 anos é
+        reação; depois, recidiva, que exige notificação SINAN nova.
       </p>
 
       {reacoes.isSuccess && reacoesRegistradas.length === 0 && (
@@ -542,16 +595,54 @@ function SecaoReacoes({ paciente }: { paciente: string }) {
               Início {formatarData(r.data_inicio)}
               {r.data_fim && ` · fim ${formatarData(r.data_fim)}`}
               {r.medicacao && ` · ${RotuloMedicacao[r.medicacao]}`}
+              {r.medicacao_outra && ` (${r.medicacao_outra})`}
             </div>
             {r.usa_medicamento_teratogenico && r.esta_ativa && (
               <p className="mt-2 text-xs font-medium text-red-900">
-                Medicação teratogênica em uso — a farmácia exige a validação mensal de
-                planejamento familiar.
+                Medicação teratogênica em uso — a farmácia exige a validação mensal de planejamento
+                familiar.
               </p>
             )}
+            {r.esta_ativa && (
+              <button
+                type="button"
+                disabled={encerrar.isPending}
+                onClick={() => {
+                  if (window.confirm("Encerrar o tratamento desta reação hoje?"))
+                    encerrar.mutate(r.id_reacao);
+                }}
+                className="mt-2 text-sm text-teal-700 underline"
+              >
+                Encerrar reação
+              </button>
+            )}
+            <button
+              type="button"
+              className="ml-3 mt-2 text-sm text-teal-700 underline"
+              onClick={() => {
+                setEditando(r.id_reacao);
+                setTipo(r.tipo_reacao);
+                setMedicacao(r.medicacao);
+                setMedicacaoOutra(r.medicacao_outra);
+                setInicio(r.data_inicio);
+                setAberto(true);
+              }}
+            >
+              Editar reação
+            </button>
           </li>
         ))}
       </ul>
+      {encerrar.isError && (
+        <p role="alert" className="text-sm text-red-800">
+          {encerrar.error.message}
+        </p>
+      )}
+      {gravar.isError && (
+        <p role="alert" className="text-sm text-red-800">
+          {gravar.error.message}
+        </p>
+      )}
 
       {aberto ? (
         <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-6">
@@ -582,6 +673,16 @@ function SecaoReacoes({ paciente }: { paciente: string }) {
               </option>
             ))}
           </Selecao>
+          {medicacao === Medicacao.OUTRA && (
+            <Campo
+              id="medicacao_outra"
+              rotulo="Qual medicação?"
+              required
+              larguraClasse="sm:col-span-6"
+              value={medicacaoOutra}
+              onChange={(e) => setMedicacaoOutra(e.target.value)}
+            />
+          )}
           <Campo
             id="data_inicio_reacao"
             rotulo="Início"
@@ -594,7 +695,11 @@ function SecaoReacoes({ paciente }: { paciente: string }) {
             <button
               type="button"
               onClick={() => gravar.mutate()}
-              disabled={gravar.isPending}
+              disabled={
+                gravar.isPending ||
+                !inicio ||
+                (medicacao === Medicacao.OUTRA && !medicacaoOutra.trim())
+              }
               className="rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
             >
               {gravar.isPending ? "Gravando…" : "Gravar reação"}
@@ -624,6 +729,9 @@ function SecaoPosAlta({ paciente }: { paciente: string }) {
   const [aberto, setAberto] = useState(false);
   const [ano, setAno] = useState(1);
   const [baciloscopia, setBaciloscopia] = useState<ResultadoBaciloscopia | "">("");
+  const [indice, setIndice] = useState("");
+  const [dataAvaliacao, setDataAvaliacao] = useState(hojeISO());
+  const [suspeitaFalencia, setSuspeitaFalencia] = useState(false);
   const [conduta, setConduta] = useState("");
 
   function fechar() {
@@ -636,9 +744,7 @@ function SecaoPosAlta({ paciente }: { paciente: string }) {
     queryKey: ["confirmacoes", paciente],
     queryFn: () => listarConfirmacoes(paciente),
   });
-  const curada = fichas.data?.results.find(
-    (c) => c.data_alta !== null && c.tipo_alta === "CURA",
-  );
+  const curada = fichas.data?.results.find((c) => c.data_alta !== null && c.tipo_alta === "CURA");
 
   const acompanhamentos = useQuery({
     queryKey: ["pos-alta", curada?.id_confirmacao],
@@ -646,16 +752,52 @@ function SecaoPosAlta({ paciente }: { paciente: string }) {
     enabled: curada !== undefined,
   });
 
+  const feitos = acompanhamentos.data?.results ?? [];
+  const maiorAno = Math.max(0, ...feitos.map((a) => a.ano_acompanhamento));
+  const anos = [
+    ...new Set([
+      1,
+      2,
+      3,
+      4,
+      5,
+      ...feitos.map((a) => a.ano_acompanhamento),
+      ...(curada?.proxima_baciloscopia && maiorAno >= 5 ? [maiorAno + 1] : []),
+    ]),
+  ].sort((a, b) => a - b);
+
+  function abrirAno(n: number) {
+    const feito = feitos.find((a) => a.ano_acompanhamento === n);
+    setAno(n);
+    setBaciloscopia(feito?.resultado_baciloscopia ?? "");
+    setIndice(feito?.indice_baciloscopico ?? "");
+    setDataAvaliacao(feito?.data_avaliacao ?? hojeISO());
+    setSuspeitaFalencia(feito?.suspeita_falencia ?? false);
+    setConduta(feito?.conduta ?? "");
+    setAberto(true);
+  }
+
   const gravar = useMutation({
-    mutationFn: () =>
-      registrarAcompanhamentoPosAlta({
+    mutationFn: () => {
+      const dados = {
         confirmacao: curada!.id_confirmacao,
-        ano_acompanhamento: ano as 1 | 2 | 3 | 4 | 5,
-        data_avaliacao: hojeISO(),
-        resultado_baciloscopia: baciloscopia,
-        suspeita_falencia: baciloscopia === ResultadoBaciloscopia.POSITIVA,
+        ano_acompanhamento: ano,
+        data_avaliacao: dataAvaliacao,
+        resultado_baciloscopia:
+          indice === ""
+            ? baciloscopia
+            : Number(indice) === 0
+              ? ResultadoBaciloscopia.NEGATIVA
+              : ResultadoBaciloscopia.POSITIVA,
+        indice_baciloscopico: indice || null,
+        suspeita_falencia: suspeitaFalencia,
         conduta,
-      }),
+      };
+      const existente = feitos.find((a) => a.ano_acompanhamento === ano);
+      return existente
+        ? atualizarAcompanhamentoPosAlta(existente.id_acompanhamento, dados)
+        : registrarAcompanhamentoPosAlta(dados);
+    },
     onSuccess: async () => {
       fechar();
       await cliente.invalidateQueries();
@@ -667,29 +809,37 @@ function SecaoPosAlta({ paciente }: { paciente: string }) {
       <section className="space-y-2">
         <h3 className="font-semibold">Controle quinquenal</h3>
         <p className="rounded-lg border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
-          O acompanhamento de 5 anos começa após uma alta por cura. Nenhuma registrada
-          para este paciente.
+          O acompanhamento de 5 anos começa após uma alta por cura. Nenhuma registrada para este
+          paciente.
         </p>
       </section>
     );
   }
 
-  const feitos = acompanhamentos.data?.results ?? [];
-
   return (
     <section className="space-y-3">
       <h3 className="font-semibold">Controle quinquenal</h3>
       <p className="text-xs text-slate-500">
-        Alta por cura em {formatarData(curada.data_alta)}. Acompanhamento anual por 5
-        anos para detectar falência terapêutica em baciloscopias positivas.
+        Alta por cura em {formatarData(curada.data_alta)}. Controle anual por cinco anos, com
+        repetição da baciloscopia enquanto o resultado permanecer positivo.
       </p>
+      {curada.proxima_baciloscopia && (
+        <p className="rounded-lg bg-amber-100 p-3 text-sm text-amber-900">
+          {curada.baciloscopia_alta === null && curada.proxima_baciloscopia === curada.data_alta
+            ? "Baciloscopia da alta pendente"
+            : "Próxima baciloscopia"}{" "}
+          — {formatarData(curada.proxima_baciloscopia)}.
+        </p>
+      )}
 
       <div className="flex flex-wrap gap-2">
-        {[1, 2, 3, 4, 5].map((n) => {
+        {anos.map((n) => {
           const feito = feitos.find((a) => a.ano_acompanhamento === n);
           const falencia = feito?.suspeita_falencia === true;
           return (
-            <div
+            <button
+              type="button"
+              onClick={() => abrirAno(n)}
               key={n}
               className={`min-w-28 rounded-lg border p-2 text-center text-sm ${
                 falencia
@@ -702,17 +852,18 @@ function SecaoPosAlta({ paciente }: { paciente: string }) {
               <div className="font-semibold">Ano {n}</div>
               <div className="text-xs text-slate-600">
                 {feito
-                  ? (feito.resultado_baciloscopia
-                      ? RotuloResultadoBaciloscopia[feito.resultado_baciloscopia]
-                      : "sem baciloscopia")
+                  ? feito.resultado_baciloscopia
+                    ? RotuloResultadoBaciloscopia[feito.resultado_baciloscopia]
+                    : "sem baciloscopia"
                   : "pendente"}
+                {feito?.indice_baciloscopico != null && ` (${feito.indice_baciloscopico})`}
               </div>
               {falencia && (
                 <div className="mt-0.5 text-xs font-semibold text-red-800">
                   suspeita de falência
                 </div>
               )}
-            </div>
+            </button>
           );
         })}
       </div>
@@ -725,20 +876,39 @@ function SecaoPosAlta({ paciente }: { paciente: string }) {
               rotulo="Ano"
               larguraClasse="sm:col-span-2"
               value={ano}
-              onChange={(e) => setAno(Number(e.target.value))}
+              onChange={(e) => abrirAno(Number(e.target.value))}
             >
-              {[1, 2, 3, 4, 5].map((n) => (
+              {anos.map((n) => (
                 <option key={n} value={n}>
                   Ano {n}
                 </option>
               ))}
             </Selecao>
+            <Campo
+              id="indice_baciloscopico"
+              rotulo="Índice baciloscópico"
+              type="number"
+              min={0}
+              max={6}
+              step="0.01"
+              larguraClasse="sm:col-span-2"
+              value={indice}
+              dica="0 = negativo. Maior que 0 = positivo."
+              onChange={(e) => setIndice(e.target.value)}
+            />
             <Selecao
               id="baciloscopia"
               rotulo="Baciloscopia"
               larguraClasse="sm:col-span-2"
-              dica="Positiva marca suspeita de falência automaticamente."
-              value={baciloscopia}
+              dica="O índice informado define o resultado."
+              disabled={indice !== ""}
+              value={
+                indice === ""
+                  ? baciloscopia
+                  : Number(indice) === 0
+                    ? ResultadoBaciloscopia.NEGATIVA
+                    : ResultadoBaciloscopia.POSITIVA
+              }
               onChange={(e) => setBaciloscopia(e.target.value as ResultadoBaciloscopia | "")}
             >
               <option value="">Não informada</option>
@@ -749,19 +919,41 @@ function SecaoPosAlta({ paciente }: { paciente: string }) {
               ))}
             </Selecao>
             <Campo
+              id="data_avaliacao_pos_alta"
+              rotulo="Data da avaliação"
+              type="date"
+              larguraClasse="sm:col-span-3"
+              value={dataAvaliacao}
+              onChange={(e) => setDataAvaliacao(e.target.value)}
+              required
+            />
+            <Campo
               id="conduta_pos_alta"
               rotulo="Conduta"
               larguraClasse="sm:col-span-2"
               value={conduta}
               onChange={(e) => setConduta(e.target.value)}
             />
+            <div className="sm:col-span-6">
+              <Marcacao
+                id="suspeita_falencia"
+                rotulo="Suspeita de falência terapêutica"
+                checked={suspeitaFalencia}
+                onChange={(e) => setSuspeitaFalencia(e.target.checked)}
+              />
+            </div>
           </Bloco>
 
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => gravar.mutate()}
-              disabled={gravar.isPending}
+              disabled={
+                gravar.isPending ||
+                !dataAvaliacao ||
+                (indice !== "" &&
+                  (!Number.isFinite(Number(indice)) || Number(indice) < 0 || Number(indice) > 6))
+              }
               className="rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50"
             >
               {gravar.isPending ? "Gravando…" : "Gravar ano"}
@@ -770,11 +962,18 @@ function SecaoPosAlta({ paciente }: { paciente: string }) {
               Cancelar
             </button>
           </div>
+          {gravar.isError && (
+            <p role="alert" className="text-sm text-red-800">
+              {gravar.error.message}
+            </p>
+          )}
         </div>
       ) : (
         <button
           type="button"
-          onClick={() => setAberto(true)}
+          onClick={() =>
+            abrirAno(anos.find((n) => !feitos.some((a) => a.ano_acompanhamento === n)) ?? anos[0])
+          }
           className="rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800"
         >
           Registrar ano

@@ -17,7 +17,13 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { ErroApi } from "../api/cliente";
-import { atualizarPessoa, atualizarTriagem, obterPessoa, obterTriagem } from "../api/recursos";
+import {
+  atualizarPessoa,
+  atualizarTriagem,
+  listarTriagens,
+  obterPessoa,
+  obterTriagem,
+} from "../api/recursos";
 import { AreaTexto, Bloco, Selecao } from "../componentes/campos";
 import { fichaDaPessoa, semSituacao } from "../cadastroPessoa";
 import { FichaCadastral } from "../componentes/FichaCadastral";
@@ -34,14 +40,26 @@ import {
   type PayloadPessoa,
 } from "../types";
 
-function Formulario({ triagem, pessoa }: { triagem: ITriagem; pessoa: IPessoa }) {
+function Formulario({
+  triagem,
+  pessoa,
+  destino,
+}: {
+  triagem?: ITriagem;
+  pessoa: IPessoa;
+  destino: string;
+}) {
   const navegar = useNavigate();
   const cliente = useQueryClient();
 
   const [ficha, setFicha] = useState<PayloadPessoa>(() => fichaDaPessoa(pessoa));
-  const [origem, setOrigem] = useState<OrigemEncaminhamento>(triagem.origem_encaminhamento);
-  const [desfecho, setDesfecho] = useState<DesfechoTriagem>(triagem.desfecho);
-  const [observacoes, setObservacoes] = useState(triagem.observacoes_iniciais);
+  const [origem, setOrigem] = useState<OrigemEncaminhamento>(
+    triagem?.origem_encaminhamento ?? OrigemEncaminhamento.DEMANDA_ESPONTANEA,
+  );
+  const [desfecho, setDesfecho] = useState<DesfechoTriagem>(
+    triagem?.desfecho ?? DesfechoTriagem.ENCAMINHADO_CONSULTA,
+  );
+  const [observacoes, setObservacoes] = useState(triagem?.observacoes_iniciais ?? "");
   const [erros, setErros] = useState<IErroValidacao>({});
   const [falhaGeral, setFalhaGeral] = useState<string | null>(null);
 
@@ -52,15 +70,16 @@ function Formulario({ triagem, pessoa }: { triagem: ITriagem; pessoa: IPessoa })
   const salvar = useMutation({
     mutationFn: async () => {
       await atualizarPessoa(pessoa.id_pessoa, semSituacao(ficha));
-      return atualizarTriagem(triagem.id_triagem, {
-        origem_encaminhamento: origem,
-        desfecho,
-        observacoes_iniciais: observacoes,
-      });
+      if (triagem)
+        await atualizarTriagem(triagem.id_triagem, {
+          origem_encaminhamento: origem,
+          desfecho,
+          observacoes_iniciais: observacoes,
+        });
     },
     onSuccess: async () => {
       await cliente.invalidateQueries();
-      navegar("/recepcao");
+      navegar(destino);
     },
     onError: (falha) => {
       if (falha instanceof ErroApi && falha.errosDeCampo !== null) {
@@ -86,60 +105,63 @@ function Formulario({ triagem, pessoa }: { triagem: ITriagem; pessoa: IPessoa })
       className="space-y-5"
     >
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Editar entrada</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Editar cadastro</h1>
         <p className="text-sm text-slate-500">
-          {triagem.pessoa_nome} · {formatarData(triagem.data_hora_atendimento.slice(0, 10))}
+          {pessoa.nome_completo}
+          {triagem && ` · ${formatarData(triagem.data_hora_atendimento.slice(0, 10))}`}
         </p>
       </div>
 
       <FichaCadastral ficha={ficha} alterar={alterarFicha} erros={erros} numeroInicial={1} />
 
-      <Bloco titulo="3. Dados da triagem">
-        <Selecao
-          id="origem_encaminhamento"
-          rotulo="Origem do encaminhamento"
-          required
-          larguraClasse="sm:col-span-3"
-          value={origem}
-          erro={erros.origem_encaminhamento}
-          onChange={(e) => setOrigem(e.target.value as OrigemEncaminhamento)}
-        >
-          {opcoes(RotuloOrigemEncaminhamento).map((o) => (
-            <option key={o.valor} value={o.valor}>
-              {o.rotulo}
-            </option>
-          ))}
-        </Selecao>
-        <Selecao
-          id="desfecho"
-          rotulo="Desfecho"
-          required
-          larguraClasse="sm:col-span-3"
-          value={desfecho}
-          erro={erros.desfecho}
-          onChange={(e) => setDesfecho(e.target.value as DesfechoTriagem)}
-        >
-          {opcoes(RotuloDesfechoTriagem).map((o) => (
-            <option key={o.valor} value={o.valor}>
-              {o.rotulo}
-            </option>
-          ))}
-        </Selecao>
-        <AreaTexto
-          id="observacoes_iniciais"
-          rotulo="Observações da recepção"
-          larguraClasse="sm:col-span-6"
-          value={observacoes}
-          erro={erros.observacoes_iniciais}
-          onChange={(e) => setObservacoes(e.target.value)}
-        />
-        {desfecho === DesfechoTriagem.DESCARTADO && (
-          <p className="sm:col-span-6 rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-700">
-            Descartado sai da lista de pacientes ativos, mas{" "}
-            <strong>permanece no banco</strong> contando como produtividade.
-          </p>
-        )}
-      </Bloco>
+      {triagem && (
+        <Bloco titulo="3. Dados da triagem">
+          <Selecao
+            id="origem_encaminhamento"
+            rotulo="Origem do encaminhamento"
+            required
+            larguraClasse="sm:col-span-3"
+            value={origem}
+            erro={erros.origem_encaminhamento}
+            onChange={(e) => setOrigem(e.target.value as OrigemEncaminhamento)}
+          >
+            {opcoes(RotuloOrigemEncaminhamento).map((o) => (
+              <option key={o.valor} value={o.valor}>
+                {o.rotulo}
+              </option>
+            ))}
+          </Selecao>
+          <Selecao
+            id="desfecho"
+            rotulo="Desfecho"
+            required
+            larguraClasse="sm:col-span-3"
+            value={desfecho}
+            erro={erros.desfecho}
+            onChange={(e) => setDesfecho(e.target.value as DesfechoTriagem)}
+          >
+            {opcoes(RotuloDesfechoTriagem).map((o) => (
+              <option key={o.valor} value={o.valor}>
+                {o.rotulo}
+              </option>
+            ))}
+          </Selecao>
+          <AreaTexto
+            id="observacoes_iniciais"
+            rotulo="Observações"
+            larguraClasse="sm:col-span-6"
+            value={observacoes}
+            erro={erros.observacoes_iniciais}
+            onChange={(e) => setObservacoes(e.target.value)}
+          />
+          {desfecho === DesfechoTriagem.DESCARTADO && (
+            <p className="sm:col-span-6 rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-700">
+              Descartado sai da lista de pacientes ativos, mas <strong>permanece no banco</strong>{" "}
+              contando como produtividade.
+            </p>
+          )}
+        </Bloco>
+      )}
 
       {falhaGeral !== null && (
         <p role="alert" className="rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -157,7 +179,7 @@ function Formulario({ triagem, pessoa }: { triagem: ITriagem; pessoa: IPessoa })
         </button>
         <button
           type="button"
-          onClick={() => navegar("/recepcao")}
+          onClick={() => navegar(destino)}
           className="rounded-md border border-slate-300 bg-white px-4 py-2 font-medium text-slate-700 transition hover:bg-slate-50"
         >
           Voltar
@@ -198,6 +220,35 @@ export function TriagemEdicao() {
       key={`${triagem.data.id_triagem}:${pessoa.data.id_pessoa}`}
       triagem={triagem.data}
       pessoa={pessoa.data}
+      destino="/recepcao"
+    />
+  );
+}
+
+export function PessoaEdicao() {
+  const { id = "" } = useParams();
+  const pessoa = useQuery({
+    queryKey: ["pessoa", id],
+    queryFn: () => obterPessoa(id),
+  });
+  const triagens = useQuery({
+    queryKey: ["triagens", id],
+    queryFn: () => listarTriagens({ pessoa: id, ordering: "-data_hora_atendimento" }),
+  });
+  const falha = pessoa.error ?? triagens.error;
+  if (falha)
+    return (
+      <p role="alert" className="text-red-800">
+        {falha.message}
+      </p>
+    );
+  if (!pessoa.isSuccess || !triagens.isSuccess) return <p>Carregando…</p>;
+  return (
+    <Formulario
+      key={id}
+      pessoa={pessoa.data}
+      triagem={triagens.data.results[0]}
+      destino={`/pacientes/${id}`}
     />
   );
 }

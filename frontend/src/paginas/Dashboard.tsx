@@ -325,6 +325,7 @@ export function Dashboard() {
   }
 
   const dados = indicadores.data;
+  const baciloscopiaPendente = dados?.pendencias.find((p) => p.chave === "baciloscopia_pendente");
   const urgentes = dados?.pendencias
     .filter((p) => p.gravidade === "alta")
     .reduce((soma, p) => soma + p.total, 0);
@@ -427,6 +428,10 @@ export function Dashboard() {
                 detalhe="devem voltar para a triagem"
               />
             </div>
+          )}
+
+          {baciloscopiaPendente && baciloscopiaPendente.total > 0 && (
+            <ListaPendencia pendencia={baciloscopiaPendente} />
           )}
 
           <section className="space-y-3">

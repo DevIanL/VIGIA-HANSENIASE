@@ -109,6 +109,32 @@ FICHAS: Final[dict[str, list[dict[str, Any]]]] = {
     "SERVICO_SOCIAL": FICHA_SERVICO_SOCIAL,
     "FISIOTERAPIA": FICHA_FISIOTERAPIA,
     "PSICOLOGIA": FICHA_PSICOLOGIA,
+    "AVALIACAO_MEDICA": [
+        {"chave": "queixa_principal", "rotulo": "Queixa principal", "tipo": "texto"},
+        {"chave": "avaliacao", "rotulo": "Avaliação médica", "tipo": "texto"},
+        {"chave": "conduta", "rotulo": "Conduta", "tipo": "texto"},
+    ],
+    "TECNICO_ENFERMAGEM": [
+        {
+            "chave": "pressao_sistolica",
+            "rotulo": "Pressão arterial sistólica (mmHg)",
+            "tipo": "inteiro",
+            "minimo": 1,
+        },
+        {
+            "chave": "pressao_diastolica",
+            "rotulo": "Pressão arterial diastólica (mmHg)",
+            "tipo": "inteiro",
+            "minimo": 1,
+        },
+        {"chave": "peso", "rotulo": "Peso (kg)", "tipo": "numero", "minimo": 0, "passo": "0.01"},
+        {
+            "chave": "glicemia_capilar",
+            "rotulo": "Glicemia capilar (mg/dL)",
+            "tipo": "inteiro",
+            "minimo": 0,
+        },
+    ],
 }
 
 

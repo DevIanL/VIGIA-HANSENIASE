@@ -75,7 +75,9 @@ def levantar_alertas_pqt(referencia: date | None = None) -> list[dict[str, Any]]
     hoje = referencia or timezone.localdate()
 
     tratamentos = (
-        ConfirmacaoDiagnostico.objects.filter(data_alta__isnull=True)
+        ConfirmacaoDiagnostico.objects.filter(
+            data_alta__isnull=True, pessoa__arquivado_em__isnull=True
+        )
         .select_related("pessoa")
         .annotate(ultima_visita=Max("doses__data_visita"), doses_tomadas=Count("doses"))
     )

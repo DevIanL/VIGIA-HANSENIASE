@@ -75,6 +75,7 @@ def _cadastro(unidade: UnidadeSaude, **campos: object) -> dict[str, object]:
         "nome_completo": "Ana",
         "data_nascimento": "1990-01-01",
         "sexo": "F",
+        "cpf": "52998224725",
         "unidade": str(unidade.id_unidade),
         **campos,
     }
@@ -143,13 +144,13 @@ def test_cpf_invalido_e_recusado(cliente: Client, unidade: UnidadeSaude, cpf: st
     assert "cpf" in resposta.json()
 
 
-def test_cpf_em_branco_vira_nulo_e_nao_colide(cliente: Client, unidade: UnidadeSaude) -> None:
-    for _ in range(2):
-        resposta = cliente.post(
-            "/api/pessoas/", _cadastro(unidade, cpf=""), content_type="application/json"
-        )
-        assert resposta.status_code == 201, resposta.json()
-        assert resposta.json()["cpf"] is None
+@pytest.mark.parametrize("cpf", ["", None])
+def test_cpf_em_branco_e_recusado(cliente: Client, unidade: UnidadeSaude, cpf: str | None) -> None:
+    resposta = cliente.post(
+        "/api/pessoas/", _cadastro(unidade, cpf=cpf), content_type="application/json"
+    )
+    assert resposta.status_code == 400
+    assert "cpf" in resposta.json()
 
 
 def test_cpf_repetido_e_recusado(cliente: Client, unidade: UnidadeSaude) -> None:

@@ -29,9 +29,20 @@ from django.db.models import Model
 from django.db.models.signals import post_delete, post_save
 
 from vigilancia.bancos import usuario_atual
-from vigilancia.models import AvaliacaoNeurologica, Pessoa, RegistroAuditoria, RegistroDose
+from vigilancia.models import (
+    AvaliacaoNeurologica,
+    DispensacaoReacao,
+    Pessoa,
+    RegistroAuditoria,
+    RegistroDose,
+)
 
-MODELOS_AUDITADOS: tuple[type[Model], ...] = (Pessoa, RegistroDose, AvaliacaoNeurologica)
+MODELOS_AUDITADOS: tuple[type[Model], ...] = (
+    Pessoa,
+    RegistroDose,
+    AvaliacaoNeurologica,
+    DispensacaoReacao,
+)
 
 
 def retrato(instancia: Model) -> dict[str, Any]:

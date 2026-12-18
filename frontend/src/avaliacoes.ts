@@ -30,9 +30,9 @@ export interface Modulo {
 }
 
 export const MODULO_PACIENTES: Modulo = {
-  rotulo: "Pessoas",
+  rotulo: "Pacientes",
   descricao:
-    "Pacientes e contatos no mesmo índice — é o que permite a um contato virar paciente sem perder o histórico.",
+    "Consulte o prontuário de pacientes e casos suspeitos. Os demais contatos são acompanhados na aba Contatos.",
   calcula: "a situação de cada pessoa, derivada das fichas SINAN e da vigilância.",
   statusPadrao: [],
   cores: {

@@ -77,8 +77,10 @@ export interface IBilateralMao<T> {
 export interface IAchadosOlho {
   diminuicao_sensibilidade_cornea: boolean;
   diminuicao_forca_palpebras: boolean;
-  /** Anotação livre do "fecha olhos sem força". */
-  fecha_sem_forca: string;
+  lagoftalmo: boolean;
+  fenda_sem_forca_mm: number | null;
+  /** Anotação de avaliações antigas. */
+  fecha_sem_forca?: string;
   /** Fenda ao fechar com força, em mm. Maior que 0 = lagoftalmo (grau 2). */
   fenda_mm: number | null;
   triquiase: boolean;
@@ -86,7 +88,7 @@ export interface IAchadosOlho {
   opacidade_corneana: boolean;
   /** Decimal, tabela de optotipos "E" a 3 m. Abaixo de 0,1 = grau 2. */
   acuidade_visual: number | null;
-  [item: string]: boolean | string | number | null;
+  [item: string]: boolean | string | number | null | undefined;
 }
 
 export interface IMapaRostoOlhos {
@@ -222,6 +224,12 @@ export interface IPessoa {
   sexo: Sexo;
   nome_mae: string;
   nome_pai: string;
+  alergias_medicamentosas: boolean | null;
+  descricao_alergias_medicamentosas: string;
+  comorbidades: boolean | null;
+  descricao_comorbidades: string;
+  medicamentos_em_uso: boolean | null;
+  descricao_medicamentos_em_uso: string;
   estado_civil: EstadoCivil;
   cor: Cor;
   escolaridade: Escolaridade;
@@ -341,6 +349,9 @@ export interface IConfirmacaoDiagnostico {
   esquema_terapeutico: EsquemaTerapeutico;
   classificacao_epidemiologica: ClassificacaoEpidemiologica;
   modo_deteccao: ModoDeteccao;
+  baciloscopia_diagnostico: Decimal | null;
+  baciloscopia_alta: Decimal | null;
+  readonly proxima_baciloscopia: DataISO | null;
   data_alta: DataISO | null;
   tipo_alta: TipoAlta | "";
   /** Tratamento sem data de alta segue em curso. */
@@ -400,6 +411,7 @@ export interface IVinculoContato {
   data_teste_rapido: DataISO | null;
   resultado_teste_rapido: ResultadoTesteRapido | "";
   desfecho_conduta: DesfechoConduta | "";
+  conduta_outra: string;
 }
 
 /**
@@ -432,6 +444,7 @@ export interface IReacaoHansenica {
   data_inicio: DataISO;
   data_fim: DataISO | null;
   medicacao: Medicacao | "";
+  medicacao_outra: string;
   /** Reação sem data de fim segue em tratamento. */
   readonly esta_ativa: boolean;
   /** É o que aciona o bloqueio da farmácia para mulher em idade fértil. */
@@ -442,12 +455,28 @@ export interface IReacaoHansenica {
   confirmacao: UUID | null;
 }
 
+export interface IDispensacaoReacao {
+  readonly id_dispensacao: UUID;
+  reacao: UUID;
+  data_dispensacao: DataISO;
+  readonly medicacao: Medicacao;
+  readonly medicacao_outra: string;
+  quantidade: number;
+  observacoes: string;
+}
+
+export type PayloadDispensacaoReacao = Omit<
+  IDispensacaoReacao,
+  "id_dispensacao" | "medicacao" | "medicacao_outra"
+>;
+
 /** Controle quinquenal pós-cura, ano 1 a 5. */
 export interface IAcompanhamentoPosAlta {
   readonly id_acompanhamento: UUID;
-  ano_acompanhamento: 1 | 2 | 3 | 4 | 5;
+  ano_acompanhamento: number;
   data_avaliacao: DataISO;
   resultado_baciloscopia: ResultadoBaciloscopia | "";
+  indice_baciloscopico: Decimal | null;
   suspeita_falencia: boolean;
   conduta: string;
   confirmacao: UUID;
@@ -643,7 +672,7 @@ export type PayloadAvaliacaoClinica = Omit<
 export type PayloadLesao = Omit<ILesao, "id_lesao">;
 export type PayloadConfirmacaoDiagnostico = Omit<
   IConfirmacaoDiagnostico,
-  "id_confirmacao" | "pessoa_nome" | "esta_ativo"
+  "id_confirmacao" | "pessoa_nome" | "esta_ativo" | "proxima_baciloscopia"
 >;
 export type PayloadAvaliacaoNeurologica = Omit<
   IAvaliacaoNeurologica,
@@ -754,11 +783,7 @@ export type PayloadMonitoramentoContato = Omit<
 /** `classificacao` sai do payload: é derivada no backend pela distância até a cura. */
 export type PayloadReacaoHansenica = Omit<
   IReacaoHansenica,
-  | "id_reacao"
-  | "pessoa_nome"
-  | "classificacao"
-  | "esta_ativa"
-  | "usa_medicamento_teratogenico"
+  "id_reacao" | "pessoa_nome" | "classificacao" | "esta_ativa" | "usa_medicamento_teratogenico"
 >;
 export type PayloadAcompanhamentoPosAlta = Omit<
   IAcompanhamentoPosAlta,

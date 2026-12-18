@@ -231,6 +231,7 @@ def _cadastrar_pessoa(cliente: Client, unidade: UnidadeSaude) -> int:
             "nome_completo": "Ana",
             "data_nascimento": "1990-01-01",
             "sexo": "F",
+            "cpf": "52998224725",
             "unidade": str(unidade.id_unidade),
         },
         content_type="application/json",

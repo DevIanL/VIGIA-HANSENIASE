@@ -46,6 +46,7 @@ def test_cadastro_da_amanda_pela_api_entra_na_trilha_do_default(
                 "nome_completo": "Ana",
                 "data_nascimento": "1990-01-01",
                 "sexo": "F",
+                "cpf": "52998224725",
                 "unidade": str(unidade.id_unidade),
             },
             content_type="application/json",

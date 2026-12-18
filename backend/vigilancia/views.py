@@ -29,7 +29,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
@@ -48,6 +48,7 @@ from vigilancia.models import (
     AvaliacaoClinica,
     AvaliacaoNeurologica,
     ConfirmacaoDiagnostico,
+    DispensacaoReacao,
     FeedbackTeste,
     InvestigacaoLaboratorial,
     Lesao,
@@ -79,6 +80,7 @@ from vigilancia.serializers import (
     AvaliacaoNeurologicaSerializer,
     CadastroContatoSerializer,
     ConfirmacaoDiagnosticoSerializer,
+    DispensacaoReacaoSerializer,
     FeedbackTesteSerializer,
     InvestigacaoLaboratorialSerializer,
     LesaoSerializer,
@@ -119,7 +121,7 @@ class PessoaViewSet(viewsets.ModelViewSet[Pessoa]):
     a estatística de produtividade do serviço e não devem ser apagados.
     """
 
-    queryset = Pessoa.objects.select_related("unidade")
+    queryset = Pessoa.objects.filter(arquivado_em__isnull=True).select_related("unidade")
     serializer_class = PessoaSerializer
     filterset_class = FiltroPessoa
     search_fields = ("nome_completo__unaccent", "cartao_sus", "cpf", "nome_mae__unaccent")
@@ -131,11 +133,76 @@ class PessoaViewSet(viewsets.ModelViewSet[Pessoa]):
         "bairro",
     )
 
+    def perform_destroy(self, instance: Pessoa) -> None:
+        if not self.request.user.is_superuser:
+            raise PermissionDenied("Somente o administrador pode remover pacientes.")
+        instance.arquivado_em = timezone.now()
+        instance.save(update_fields=("arquivado_em",))
+
+    @action(detail=True, methods=["get"], url_path="prontuario")
+    def prontuario(self, request: Request, pk: str | None = None) -> Response:
+        pessoa = self.get_object()
+        fichas = ConfirmacaoDiagnostico.objects.filter(pessoa=pessoa).prefetch_related(
+            "acompanhamentos_pos_alta"
+        )
+        contatos = PossuiContato.objects.filter(paciente_indice=pessoa).select_related("contato")
+        # O relatório inclui o histórico inteiro, independentemente da paginação das telas.
+        return Response(
+            {
+                "pessoa": PessoaSerializer(pessoa).data,
+                "triagens": AtendimentoTriagemSerializer(pessoa.triagens.all(), many=True).data,
+                "avaliacoes_clinicas": AvaliacaoClinicaSerializer(
+                    AvaliacaoClinica.objects.filter(pessoa=pessoa).prefetch_related("lesoes"),
+                    many=True,
+                ).data,
+                "avaliacoes_neurologicas": AvaliacaoNeurologicaSerializer(
+                    AvaliacaoNeurologica.objects.filter(pessoa=pessoa).select_related(
+                        "profissional_responsavel"
+                    ),
+                    many=True,
+                ).data,
+                "exames_laboratoriais": InvestigacaoLaboratorialSerializer(
+                    InvestigacaoLaboratorial.objects.filter(pessoa=pessoa), many=True
+                ).data,
+                "diagnosticos": ConfirmacaoDiagnosticoSerializer(fichas, many=True).data,
+                "doses_pqt": RegistroDoseSerializer(
+                    RegistroDose.objects.filter(confirmacao__pessoa=pessoa), many=True
+                ).data,
+                "reacoes": ReacaoHansenicaSerializer(
+                    ReacaoHansenica.objects.filter(pessoa=pessoa), many=True
+                ).data,
+                "dispensacoes_reacoes": DispensacaoReacaoSerializer(
+                    DispensacaoReacao.objects.filter(reacao__pessoa=pessoa), many=True
+                ).data,
+                "validacoes_planejamento": ValidacaoPlanejamentoFamiliarSerializer(
+                    ValidacaoPlanejamentoFamiliar.objects.filter(pessoa=pessoa).select_related(
+                        "profissional_responsavel"
+                    ),
+                    many=True,
+                ).data,
+                "contatos": PossuiContatoSerializer(contatos, many=True).data,
+                "monitoramentos": MonitoramentoContatoSerializer(
+                    MonitoramentoContato.objects.filter(pessoa=pessoa), many=True
+                ).data,
+                "acompanhamentos_pos_alta": AcompanhamentoPosAltaSerializer(
+                    AcompanhamentoPosAlta.objects.filter(confirmacao__pessoa=pessoa), many=True
+                ).data,
+                "atendimentos_multidisciplinares": AtendimentoMultidisciplinarSerializer(
+                    AtendimentoMultidisciplinar.objects.filter(pessoa=pessoa).select_related(
+                        "profissional_responsavel"
+                    ),
+                    many=True,
+                ).data,
+            }
+        )
+
 
 class AtendimentoTriagemViewSet(viewsets.ModelViewSet[AtendimentoTriagem]):
     """Triagem da recepção — a fila do turno da manhã."""
 
-    queryset = AtendimentoTriagem.objects.select_related("pessoa")
+    queryset = AtendimentoTriagem.objects.filter(pessoa__arquivado_em__isnull=True).select_related(
+        "pessoa"
+    )
     serializer_class = AtendimentoTriagemSerializer
     filterset_class = FiltroTriagem
     search_fields = ("pessoa__nome_completo__unaccent",)
@@ -151,7 +218,11 @@ class AtendimentoTriagemViewSet(viewsets.ModelViewSet[AtendimentoTriagem]):
 class AvaliacaoClinicaViewSet(viewsets.ModelViewSet[AvaliacaoClinica]):
     """Consultas médicas, com as lesões do body map aninhadas para leitura."""
 
-    queryset = AvaliacaoClinica.objects.select_related("pessoa").prefetch_related("lesoes")
+    queryset = (
+        AvaliacaoClinica.objects.filter(pessoa__arquivado_em__isnull=True)
+        .select_related("pessoa")
+        .prefetch_related("lesoes")
+    )
     serializer_class = AvaliacaoClinicaSerializer
     filterset_fields = ("pessoa",)
     search_fields = ("pessoa__nome_completo__unaccent", "motivo_investigacao_clinica__unaccent")
@@ -161,7 +232,9 @@ class AvaliacaoClinicaViewSet(viewsets.ModelViewSet[AvaliacaoClinica]):
 class LesaoViewSet(viewsets.ModelViewSet[Lesao]):
     """Marcações do body map. Filtre por `avaliacao_clinica` para carregar um mapa."""
 
-    queryset = Lesao.objects.select_related("avaliacao_clinica")
+    queryset = Lesao.objects.filter(
+        avaliacao_clinica__pessoa__arquivado_em__isnull=True
+    ).select_related("avaliacao_clinica")
     serializer_class = LesaoSerializer
     filterset_fields = (
         "avaliacao_clinica",
@@ -196,9 +269,11 @@ class AvaliacaoNeurologicaViewSet(viewsets.ModelViewSet[AvaliacaoNeurologica]):
             pessoa=OuterRef("pessoa"),
             data_hora_avaliacao_neurologica__lt=OuterRef("data_hora_avaliacao_neurologica"),
         ).order_by("-data_hora_avaliacao_neurologica")
-        return AvaliacaoNeurologica.objects.select_related(
-            "pessoa", "profissional_responsavel"
-        ).annotate(soma_anterior=Subquery(anterior.values("soma_graus_incapacidade")[:1]))
+        return (
+            AvaliacaoNeurologica.objects.filter(pessoa__arquivado_em__isnull=True)
+            .select_related("pessoa", "profissional_responsavel")
+            .annotate(soma_anterior=Subquery(anterior.values("soma_graus_incapacidade")[:1]))
+        )
 
     def perform_create(self, serializer: BaseSerializer[AvaliacaoNeurologica]) -> None:
         """Carimba quem examinou, quando o cliente não informa — é a assinatura da ANS."""
@@ -211,7 +286,9 @@ class AvaliacaoNeurologicaViewSet(viewsets.ModelViewSet[AvaliacaoNeurologica]):
 class InvestigacaoLaboratorialViewSet(viewsets.ModelViewSet[InvestigacaoLaboratorial]):
     """Exames solicitados e laudos. Filtre por `status=SOLICITADO` para os pendentes."""
 
-    queryset = InvestigacaoLaboratorial.objects.select_related("pessoa")
+    queryset = InvestigacaoLaboratorial.objects.filter(
+        pessoa__arquivado_em__isnull=True
+    ).select_related("pessoa")
     serializer_class = InvestigacaoLaboratorialSerializer
     filterset_fields = ("pessoa", "tipo_exame", "status", "resultado_conclusao")
     search_fields = ("pessoa__nome_completo__unaccent",)
@@ -225,7 +302,11 @@ class ConfirmacaoDiagnosticoViewSet(viewsets.ModelViewSet[ConfirmacaoDiagnostico
     recorte que o motor de alertas da Fase 3 aplica.
     """
 
-    queryset = ConfirmacaoDiagnostico.objects.select_related("pessoa")
+    queryset = (
+        ConfirmacaoDiagnostico.objects.filter(pessoa__arquivado_em__isnull=True)
+        .select_related("pessoa")
+        .prefetch_related("acompanhamentos_pos_alta")
+    )
     serializer_class = ConfirmacaoDiagnosticoSerializer
     filterset_fields = {
         "pessoa": ["exact"],
@@ -248,7 +329,9 @@ class ConfirmacaoDiagnosticoViewSet(viewsets.ModelViewSet[ConfirmacaoDiagnostico
 class RegistroDoseViewSet(viewsets.ModelViewSet[RegistroDose]):
     """Visitas mensais da PQT — o relógio de 28 dias."""
 
-    queryset = RegistroDose.objects.select_related("confirmacao__pessoa")
+    queryset = RegistroDose.objects.filter(
+        confirmacao__pessoa__arquivado_em__isnull=True
+    ).select_related("confirmacao__pessoa")
     serializer_class = RegistroDoseSerializer
     filterset_fields = (
         "confirmacao",
@@ -289,7 +372,9 @@ class MonitoramentoContatoViewSet(viewsets.ModelViewSet[MonitoramentoContato]):
     `?apresentou_sintomas=true` lista quem precisa voltar para a triagem.
     """
 
-    queryset = MonitoramentoContato.objects.select_related("pessoa")
+    queryset = MonitoramentoContato.objects.filter(
+        pessoa__arquivado_em__isnull=True
+    ).select_related("pessoa")
     serializer_class = MonitoramentoContatoSerializer
     filterset_fields = ("pessoa", "mes_acompanhamento", "apresentou_sintomas")
     search_fields = ("pessoa__nome_completo__unaccent",)
@@ -305,7 +390,9 @@ class MonitoramentoContatoViewSet(viewsets.ModelViewSet[MonitoramentoContato]):
 class PossuiContatoViewSet(viewsets.ModelViewSet[PossuiContato]):
     """Árvore de contatos. `?paciente_indice=<uuid>` devolve a casa de um paciente."""
 
-    queryset = PossuiContato.objects.select_related("paciente_indice", "contato")
+    queryset = PossuiContato.objects.filter(
+        paciente_indice__arquivado_em__isnull=True, contato__arquivado_em__isnull=True
+    ).select_related("paciente_indice", "contato")
     serializer_class = PossuiContatoSerializer
     filterset_class = FiltroContato
     search_fields = ("contato__nome_completo__unaccent", "paciente_indice__nome_completo__unaccent")
@@ -354,18 +441,16 @@ class PossuiContatoViewSet(viewsets.ModelViewSet[PossuiContato]):
         return Response(PossuiContatoSerializer(vinculo).data, status=status.HTTP_201_CREATED)
 
 
-class ValidacaoPlanejamentoFamiliarViewSet(
-    viewsets.ModelViewSet[ValidacaoPlanejamentoFamiliar]
-):
+class ValidacaoPlanejamentoFamiliarViewSet(viewsets.ModelViewSet[ValidacaoPlanejamentoFamiliar]):
     """Validação mensal da enfermagem que libera a farmácia.
 
     A tela da farmácia consulta por `?pessoa=<uuid>&mes_referencia=<AAAA-MM-01>` e lê
     `libera_dispensacao` na resposta. A decisão de travar ou liberar é do backend.
     """
 
-    queryset = ValidacaoPlanejamentoFamiliar.objects.select_related(
-        "pessoa", "profissional_responsavel"
-    )
+    queryset = ValidacaoPlanejamentoFamiliar.objects.filter(
+        pessoa__arquivado_em__isnull=True
+    ).select_related("pessoa", "profissional_responsavel")
     serializer_class = ValidacaoPlanejamentoFamiliarSerializer
     filterset_fields = ("pessoa", "mes_referencia", "resultado_beta_hcg")
     search_fields = ("pessoa__nome_completo__unaccent",)
@@ -379,7 +464,9 @@ class ReacaoHansenicaViewSet(viewsets.ModelViewSet[ReacaoHansenica]):
     teratogênico — a condição que aciona o bloqueio da farmácia.
     """
 
-    queryset = ReacaoHansenica.objects.select_related("pessoa", "confirmacao")
+    queryset = ReacaoHansenica.objects.filter(pessoa__arquivado_em__isnull=True).select_related(
+        "pessoa", "confirmacao"
+    )
     serializer_class = ReacaoHansenicaSerializer
     filterset_fields = {
         "pessoa": ["exact"],
@@ -393,10 +480,44 @@ class ReacaoHansenicaViewSet(viewsets.ModelViewSet[ReacaoHansenica]):
     ordering_fields = ("data_inicio", "data_fim")
 
 
+class DispensacaoReacaoViewSet(
+    mixins.CreateModelMixin,
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    viewsets.GenericViewSet[DispensacaoReacao],
+):
+    queryset = DispensacaoReacao.objects.filter(
+        reacao__pessoa__arquivado_em__isnull=True
+    ).select_related("reacao__pessoa")
+    serializer_class = DispensacaoReacaoSerializer
+    filterset_fields = ("reacao", "reacao__pessoa")
+    ordering_fields = ("data_dispensacao",)
+
+    def perform_create(self, serializer: BaseSerializer[DispensacaoReacao]) -> None:
+        dados = serializer.validated_data
+        with transaction.atomic(using=router.db_for_write(ReacaoHansenica)):
+            reacao = ReacaoHansenica.objects.select_for_update().get(pk=dados["reacao"].pk)
+            quando = dados.get("data_dispensacao", timezone.localdate())
+            if not reacao.esta_ativa or quando < reacao.data_inicio:
+                raise ValidationError({"reacao": "A reação precisa estar em tratamento."})
+            if not reacao.medicacao or (
+                reacao.medicacao == ReacaoHansenica.Medicacao.OUTRA and not reacao.medicacao_outra
+            ):
+                raise ValidationError({"reacao": "Informe a medicação da reação na Vigilância."})
+            decisao = avaliar_dispensacao(reacao.pessoa, quando)
+            if not decisao.liberado:
+                raise ValidationError({"bloqueio_planejamento_familiar": decisao.motivo})
+            serializer.save(
+                reacao=reacao, medicacao=reacao.medicacao, medicacao_outra=reacao.medicacao_outra
+            )
+
+
 class AcompanhamentoPosAltaViewSet(viewsets.ModelViewSet[AcompanhamentoPosAlta]):
     """Controle quinquenal pós-cura. `?suspeita_falencia=true` lista os casos de risco."""
 
-    queryset = AcompanhamentoPosAlta.objects.select_related("confirmacao__pessoa")
+    queryset = AcompanhamentoPosAlta.objects.filter(
+        confirmacao__pessoa__arquivado_em__isnull=True
+    ).select_related("confirmacao__pessoa")
     serializer_class = AcompanhamentoPosAltaSerializer
     filterset_fields = (
         "confirmacao",
@@ -408,22 +529,18 @@ class AcompanhamentoPosAltaViewSet(viewsets.ModelViewSet[AcompanhamentoPosAlta])
     ordering_fields = ("data_avaliacao", "ano_acompanhamento")
 
 
-class AtendimentoMultidisciplinarViewSet(
-    viewsets.ModelViewSet[AtendimentoMultidisciplinar]
-):
+class AtendimentoMultidisciplinarViewSet(viewsets.ModelViewSet[AtendimentoMultidisciplinar]):
     """Abas de Serviço Social, Fisioterapia e Psicologia no prontuário unificado."""
 
-    queryset = AtendimentoMultidisciplinar.objects.select_related(
-        "pessoa", "profissional_responsavel"
-    )
+    queryset = AtendimentoMultidisciplinar.objects.filter(
+        pessoa__arquivado_em__isnull=True
+    ).select_related("pessoa", "profissional_responsavel")
     serializer_class = AtendimentoMultidisciplinarSerializer
     filterset_fields = ("pessoa", "especialidade")
     search_fields = ("pessoa__nome_completo__unaccent",)
     ordering_fields = ("data_atendimento",)
 
-    def perform_create(
-        self, serializer: BaseSerializer[AtendimentoMultidisciplinar]
-    ) -> None:
+    def perform_create(self, serializer: BaseSerializer[AtendimentoMultidisciplinar]) -> None:
         """Carimba quem preencheu, quando o cliente nao informa.
 
         A ficha e de uma especialidade e precisa dizer de quem e a assinatura: numa
@@ -622,7 +739,7 @@ class DispensacaoView(APIView):
         identificador = request.query_params.get("pessoa")
         if not identificador:
             raise ValidationError({"pessoa": ["Informe o identificador da paciente."]})
-        pessoa = get_object_or_404(Pessoa, pk=identificador)
+        pessoa = get_object_or_404(Pessoa, pk=identificador, arquivado_em__isnull=True)
 
         mes = request.query_params.get("mes")
         try:
@@ -650,9 +767,7 @@ class DispensacaoView(APIView):
 # --- Homologação (ADR 08) ---------------------------------------------------
 
 
-class FeedbackTesteViewSet(
-    mixins.CreateModelMixin, viewsets.GenericViewSet[FeedbackTeste]
-):
+class FeedbackTesteViewSet(mixins.CreateModelMixin, viewsets.GenericViewSet[FeedbackTeste]):
     """Recebe o feedback do botão flutuante da versão de testes.
 
     Só criação: um testador não lê o relato dos outros, e o desenvolvedor lê todos

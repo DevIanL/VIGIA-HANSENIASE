@@ -61,12 +61,16 @@ function Linha({ vinculo }: { vinculo: IVinculoContato }) {
       <td className="px-4 py-3">
         {vinculo.resultado_teste_rapido ? (
           <>
-            <span className="text-slate-700">
+            <span
+              className={
+                vinculo.resultado_teste_rapido === "REAGENTE"
+                  ? "inline-block rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900"
+                  : "text-slate-700"
+              }
+            >
               {RotuloResultadoTesteRapido[vinculo.resultado_teste_rapido]}
             </span>
-            <div className="text-xs text-slate-500">
-              {formatarData(vinculo.data_teste_rapido)}
-            </div>
+            <div className="text-xs text-slate-500">{formatarData(vinculo.data_teste_rapido)}</div>
           </>
         ) : (
           <span className="inline-block whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">
@@ -76,6 +80,7 @@ function Linha({ vinculo }: { vinculo: IVinculoContato }) {
       </td>
       <td className="px-4 py-3 text-slate-600">
         {vinculo.desfecho_conduta ? RotuloDesfechoConduta[vinculo.desfecho_conduta] : "—"}
+        {vinculo.conduta_outra && <div className="text-xs">{vinculo.conduta_outra}</div>}
       </td>
     </tr>
   );
@@ -101,8 +106,8 @@ export function Contatos() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Contatos</h1>
         <p className="text-sm text-slate-500">
-          Árvore de contatos de todos os pacientes. Para cadastrar ou editar um vínculo,
-          abra a aba Vigilância do paciente índice.
+          Árvore de contatos de todos os pacientes. Para cadastrar ou editar um vínculo, abra a aba
+          Vigilância do paciente índice.
         </p>
       </div>
 

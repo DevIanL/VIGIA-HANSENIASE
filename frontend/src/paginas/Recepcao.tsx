@@ -42,7 +42,10 @@ function hojeISO(): string {
 
 function horaDe(iso: string, comData: boolean): string {
   const data = new Date(iso);
-  const hora = data.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const hora = data.toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
   return comData ? `${data.toLocaleDateString("pt-BR")} ${hora}` : hora;
 }
 
@@ -81,7 +84,10 @@ function Linha({ triagem, comData }: { triagem: ITriagem; comData: boolean }) {
       <td className="px-4 py-3">
         <EtiquetaDesfecho desfecho={triagem.desfecho} />
       </td>
-      <td className="max-w-xs truncate px-4 py-3 text-slate-500" title={triagem.observacoes_iniciais}>
+      <td
+        className="max-w-xs truncate px-4 py-3 text-slate-500"
+        title={triagem.observacoes_iniciais}
+      >
         {triagem.observacoes_iniciais || "—"}
       </td>
       <td className="px-4 py-3 text-right">
@@ -143,7 +149,7 @@ export function Recepcao() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Recepção</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Cadastro</h1>
           <p className="text-sm text-slate-500">{subtitulo}</p>
         </div>
         <Link
@@ -154,7 +160,11 @@ export function Recepcao() {
         </Link>
       </div>
 
-      <BarraFiltros estado={estado} placeholder="Buscar pelo nome da pessoa" rotuloPadrao="padrão" />
+      <BarraFiltros
+        estado={estado}
+        placeholder="Buscar pelo nome da pessoa"
+        rotuloPadrao="padrão"
+      />
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 px-4 py-3">
@@ -202,9 +212,9 @@ export function Recepcao() {
 
       {qtdDescartadas > 0 && (
         <p className="text-sm text-slate-500">
-          Os {contar(qtdDescartadas, "caso descartado", "casos descartados")} continuam
-          listados de propósito: eles encerram a jornada clínica, mas seguem contando
-          como produtividade do serviço.
+          Os {contar(qtdDescartadas, "caso descartado", "casos descartados")} continuam listados de
+          propósito: eles encerram a jornada clínica, mas seguem contando como produtividade do
+          serviço.
         </p>
       )}
     </div>

@@ -13,13 +13,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
 import { listarPessoas } from "../api/recursos";
-import {
-  contar,
-  formatarCartaoSus,
-  formatarCpf,
-  formatarData,
-  formatarTelefone,
-} from "../formato";
+import { contar, formatarCartaoSus, formatarCpf, formatarData, formatarTelefone } from "../formato";
 import type { IPessoa, StatusGeral } from "../types";
 import { EtiquetaStatus } from "./EtiquetaStatus";
 import { BarraFiltros } from "./filtros/BarraFiltros";
@@ -48,7 +42,8 @@ function Linha({ pessoa, destino }: { pessoa: IPessoa; destino: string }) {
           {pessoa.nome_completo}
         </Link>
         <div className="text-xs text-slate-500">
-          {formatarData(pessoa.data_nascimento)} · {pessoa.cartao_sus ? formatarCartaoSus(pessoa.cartao_sus) : "sem cartão SUS"}
+          {formatarData(pessoa.data_nascimento)} ·{" "}
+          {pessoa.cartao_sus ? formatarCartaoSus(pessoa.cartao_sus) : "sem cartão SUS"}
           {pessoa.cpf ? ` · CPF ${formatarCpf(pessoa.cpf)}` : ""}
         </div>
       </td>
@@ -58,11 +53,11 @@ function Linha({ pessoa, destino }: { pessoa: IPessoa; destino: string }) {
       </td>
       <td className="px-4 py-3 text-slate-600">
         {pessoa.unidade_nome}
-        <div className="text-xs text-slate-500">
-          {pessoa.acs_referencia || "sem ACS vinculado"}
-        </div>
+        <div className="text-xs text-slate-500">{pessoa.acs_referencia || "sem ACS vinculado"}</div>
       </td>
-      <td className="px-4 py-3 text-slate-600">{pessoa.telefone ? formatarTelefone(pessoa.telefone) : "—"}</td>
+      <td className="px-4 py-3 text-slate-600">
+        {pessoa.telefone ? formatarTelefone(pessoa.telefone) : "—"}
+      </td>
     </tr>
   );
 }
@@ -70,10 +65,14 @@ function Linha({ pessoa, destino }: { pessoa: IPessoa; destino: string }) {
 export function TabelaPessoas({
   destino,
   statusPadrao = [],
+  farmaciaAtiva = false,
+  somentePacientes = false,
 }: {
   destino: (p: IPessoa) => string;
   /** Situações que a lista mostra ao abrir; vazio = todas. */
   statusPadrao?: readonly StatusGeral[];
+  farmaciaAtiva?: boolean;
+  somentePacientes?: boolean;
 }) {
   const estado = useFiltrosNaUrl({
     definicoes: FILTROS_PESSOA,
@@ -81,9 +80,14 @@ export function TabelaPessoas({
     ordemPadrao: "nome_completo",
   });
 
+  const parametros = {
+    ...estado.parametrosApi,
+    farmacia_ativa: farmaciaAtiva || undefined,
+    somente_pacientes: somentePacientes || undefined,
+  };
   const pessoas = useQuery({
-    queryKey: ["pessoas", estado.parametrosApi],
-    queryFn: () => listarPessoas(estado.parametrosApi),
+    queryKey: ["pessoas", parametros],
+    queryFn: () => listarPessoas(parametros),
     // Mantém a página anterior na tela enquanto a próxima carrega: sem piscar.
     placeholderData: keepPreviousData,
   });

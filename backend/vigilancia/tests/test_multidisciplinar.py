@@ -126,9 +126,7 @@ def test_prontuario_unificado_reune_as_especialidades(paciente: Pessoa) -> None:
         # A ficha carrega a assinatura de quem preencheu.
         assert resposta.json()["profissional_nome"] == "social"
 
-    do_paciente = cliente.get(
-        f"/api/atendimentos-multidisciplinares/?pessoa={paciente.pk}"
-    ).json()
+    do_paciente = cliente.get(f"/api/atendimentos-multidisciplinares/?pessoa={paciente.pk}").json()
     assert do_paciente["count"] == 3
     assert {a["especialidade"] for a in do_paciente["results"]} == {
         "SERVICO_SOCIAL",
@@ -145,7 +143,19 @@ def test_estrutura_das_fichas_e_publicada(paciente: Pessoa) -> None:
 
     corpo = cliente.get("/api/multidisciplinar/estrutura/").json()
 
-    assert set(corpo["fichas"]) == {"SERVICO_SOCIAL", "FISIOTERAPIA", "PSICOLOGIA"}
+    assert set(corpo["fichas"]) == {
+        "SERVICO_SOCIAL",
+        "FISIOTERAPIA",
+        "PSICOLOGIA",
+        "AVALIACAO_MEDICA",
+        "TECNICO_ENFERMAGEM",
+    }
+    assert {c["chave"] for c in corpo["fichas"]["TECNICO_ENFERMAGEM"]} == {
+        "pressao_sistolica",
+        "pressao_diastolica",
+        "peso",
+        "glicemia_capilar",
+    }
     chaves_sociais = {c["chave"] for c in corpo["fichas"]["SERVICO_SOCIAL"]}
     # Os quatro dados que a Tarefa 4.5 nomeia explicitamente.
     assert {"nis", "cadastro_unico", "bolsa_familia", "renda_per_capita"} <= chaves_sociais

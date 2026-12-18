@@ -22,6 +22,7 @@ import { Inicio } from "./paginas/Inicio";
 import { Login } from "./paginas/Login";
 import { Pacientes } from "./paginas/Pacientes";
 import { Prontuario } from "./paginas/Prontuario";
+import { ProntuarioImpressao } from "./paginas/ProntuarioImpressao";
 import { AbaAvaliacaoClinica } from "./paginas/prontuario/AbaAvaliacaoClinica";
 import { AbaDiagnostico } from "./paginas/prontuario/AbaDiagnostico";
 import { AbaMultidisciplinar } from "./paginas/prontuario/AbaMultidisciplinar";
@@ -29,7 +30,7 @@ import { AbaNeurologica } from "./paginas/prontuario/AbaNeurologica";
 import { AbaVigilancia } from "./paginas/prontuario/AbaVigilancia";
 import { Recepcao } from "./paginas/Recepcao";
 import { SelecaoPaciente } from "./paginas/SelecaoPaciente";
-import { TriagemEdicao } from "./paginas/TriagemEdicao";
+import { PessoaEdicao, TriagemEdicao } from "./paginas/TriagemEdicao";
 import { TriagemNova } from "./paginas/TriagemNova";
 import {
   abaJaEntrou,
@@ -45,7 +46,9 @@ import type { ISessao } from "./types";
  * pedaço separado, baixado só quando alguém abre a tela, para o balcão não esperar por ele.
  */
 const Dashboard = lazy(() =>
-  import("./paginas/Dashboard").then((modulo) => ({ default: modulo.Dashboard })),
+  import("./paginas/Dashboard").then((modulo) => ({
+    default: modulo.Dashboard,
+  })),
 );
 
 /** Tela de cada avaliação — as mesmas abas do prontuário completo. */
@@ -136,9 +139,8 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route
-          element={<Layout sessao={sessao} aoSair={() => voltarAoLogin(cliente)} />}
-        >
+        <Route path="pacientes/:id/imprimir" element={<ProntuarioImpressao />} />
+        <Route element={<Layout sessao={sessao} aoSair={() => voltarAoLogin(cliente)} />}>
           <Route index element={<Inicio sessao={sessao} />} />
           <Route
             path="dashboard"
@@ -154,6 +156,7 @@ export default function App() {
           <Route path="farmacia" element={<Farmacia />} />
           <Route path="farmacia/:id" element={<FarmaciaPaciente />} />
           <Route path="pacientes" element={<Pacientes />} />
+          <Route path="pacientes/:id/editar" element={<PessoaEdicao />} />
           <Route path="contatos" element={<Contatos />} />
           <Route path="pacientes/:id" element={<Prontuario />}>
             <Route index element={<AbaAvaliacaoClinica />} />
@@ -179,10 +182,7 @@ export default function App() {
               </Route>,
             ];
           })}
-          <Route
-            path="*"
-            element={<p className="text-slate-500">Tela ainda não construída.</p>}
-          />
+          <Route path="*" element={<p className="text-slate-500">Tela ainda não construída.</p>} />
         </Route>
       </Routes>
     </BrowserRouter>

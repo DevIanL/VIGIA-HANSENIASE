@@ -67,11 +67,7 @@ export interface FiltroIntervalo extends Base {
 }
 
 export type DefinicaoFiltro =
-  | FiltroMulti
-  | FiltroUnidade
-  | FiltroTexto
-  | FiltroBooleano
-  | FiltroIntervalo;
+  FiltroMulti | FiltroUnidade | FiltroTexto | FiltroBooleano | FiltroIntervalo;
 
 export const FILTROS_PESSOA: readonly DefinicaoFiltro[] = [
   {
@@ -107,11 +103,35 @@ export const FILTROS_PESSOA: readonly DefinicaoFiltro[] = [
     parametro: "cor__in",
     opcoes: opcoes(RotuloCor),
   },
-  { chave: "gestante", rotulo: "Gestante", grupo: "Cadastro", tipo: "booleano", parametro: "gestante" },
+  {
+    chave: "gestante",
+    rotulo: "Gestante",
+    grupo: "Cadastro",
+    tipo: "booleano",
+    parametro: "gestante",
+  },
 
-  { chave: "unidade", rotulo: "Unidade", grupo: "Território", tipo: "unidade", parametro: "unidade__in" },
-  { chave: "bairro", rotulo: "Bairro", grupo: "Território", tipo: "texto", parametro: "bairro" },
-  { chave: "municipio", rotulo: "Município", grupo: "Território", tipo: "texto", parametro: "municipio" },
+  {
+    chave: "unidade",
+    rotulo: "Unidade",
+    grupo: "Território",
+    tipo: "unidade",
+    parametro: "unidade__in",
+  },
+  {
+    chave: "bairro",
+    rotulo: "Bairro",
+    grupo: "Território",
+    tipo: "texto",
+    parametro: "bairro",
+  },
+  {
+    chave: "municipio",
+    rotulo: "Município",
+    grupo: "Território",
+    tipo: "texto",
+    parametro: "municipio",
+  },
   {
     chave: "acs",
     rotulo: "ACS de referência",
@@ -169,7 +189,14 @@ export const FILTROS_PESSOA: readonly DefinicaoFiltro[] = [
     de: "notificacao_de",
     ate: "notificacao_ate",
   },
-  { chave: "alta", rotulo: "Alta", grupo: "Tratamento", tipo: "intervalo-data", de: "alta_de", ate: "alta_ate" },
+  {
+    chave: "alta",
+    rotulo: "Alta",
+    grupo: "Tratamento",
+    tipo: "intervalo-data",
+    de: "alta_de",
+    ate: "alta_ate",
+  },
 ];
 
 /** Fila da recepção — `FiltroTriagem`. */
@@ -222,7 +249,10 @@ export const FILTROS_CONTATO: readonly DefinicaoFiltro[] = [
     grupo: "Vigilância",
     tipo: "multi",
     parametro: "desfecho_conduta__in",
-    opcoes: [...opcoes(RotuloDesfechoConduta), { valor: SEM_REGISTRO, rotulo: "Sem conduta" }],
+    opcoes: [
+      ...opcoes(RotuloDesfechoConduta).filter((o) => o.valor !== "SEM_ALTERACAO"),
+      { valor: SEM_REGISTRO, rotulo: "Sem conduta" },
+    ],
   },
   {
     chave: "data_teste",

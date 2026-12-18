@@ -23,9 +23,12 @@ import {
   consultarDispensacao,
   listarConfirmacoes,
   listarDoses,
+  listarDispensacoesReacao,
+  listarReacoes,
   listarValidacoesPlanejamento,
   obterPessoa,
   registrarDose,
+  registrarDispensacaoReacao,
   registrarValidacaoPlanejamento,
 } from "../api/recursos";
 import { Bloco, Campo, Marcacao, Selecao } from "../componentes/campos";
@@ -36,10 +39,12 @@ import {
   ResultadoBetaHcg,
   RotuloEsquemaTerapeutico,
   RotuloResultadoBetaHcg,
+  RotuloMedicacao,
+  RotuloTipoReacao,
   opcoes,
   type IConfirmacaoDiagnostico,
   type IDecisaoDispensacao,
-  type StatusGeral,
+  type IReacaoHansenica,
 } from "../types";
 
 function mesCorrente(): string {
@@ -78,8 +83,8 @@ function PainelDecisao({ decisao }: { decisao: IDecisaoDispensacao }) {
           <span className="text-sm text-teal-900">{decisao.motivo}</span>
         </div>
         <p className="mt-2 text-xs text-teal-900">
-          Em uso de {decisao.medicacoes_teratogenicas.join(", ")} — a validação de
-          planejamento familiar precisa ser refeita todo mês.
+          Em uso de {decisao.medicacoes_teratogenicas.join(", ")} — a validação de planejamento
+          familiar precisa ser refeita todo mês.
         </p>
       </section>
     );
@@ -95,8 +100,7 @@ function PainelDecisao({ decisao }: { decisao: IDecisaoDispensacao }) {
       </div>
       <p className="mt-2 text-sm text-red-900">
         Paciente de {decisao.idade} anos em uso de{" "}
-        <strong>{decisao.medicacoes_teratogenicas.join(", ")}</strong>, medicação
-        teratogênica.
+        <strong>{decisao.medicacoes_teratogenicas.join(", ")}</strong>, medicação teratogênica.
       </p>
       <ul className="mt-2 list-inside list-disc space-y-1 text-sm text-red-900">
         {decisao.pendencias.map((p) => (
@@ -104,9 +108,9 @@ function PainelDecisao({ decisao }: { decisao: IDecisaoDispensacao }) {
         ))}
       </ul>
       <p className="mt-3 rounded-md bg-white/70 px-3 py-2 text-xs text-red-900">
-        A entrega só é registrada depois que a <strong>enfermagem</strong> lançar a
-        validação do mês. O sistema recusa a gravação enquanto isso não acontecer —
-        não há como contornar pela tela.
+        A entrega só é registrada depois que a <strong>enfermagem</strong> lançar a validação do
+        mês. O sistema recusa a gravação enquanto isso não acontecer — não há como contornar pela
+        tela.
       </p>
     </section>
   );
@@ -396,9 +400,7 @@ function PainelDose({
                 {d.peso_atual && (
                   <span className="text-slate-500">{formatarPeso(d.peso_atual)}</span>
                 )}
-                {d.presenca_reacao_adversa && (
-                  <span className="text-red-700">reação adversa</span>
-                )}
+                {d.presenca_reacao_adversa && <span className="text-red-700">reação adversa</span>}
               </li>
             ))}
           </ul>
@@ -410,15 +412,133 @@ function PainelDose({
 
 /* ------------------------------------------------------------------ Página */
 
-/** Recorte com que a lista abre: só quem tem PQT em curso recebe cartela. */
-const STATUS_PADRAO: readonly StatusGeral[] = ["EM_TRATAMENTO"];
+function PainelReacoes({
+  pessoa,
+  reacoes,
+  bloqueado,
+}: {
+  pessoa: string;
+  reacoes: IReacaoHansenica[];
+  bloqueado: boolean;
+}) {
+  const cliente = useQueryClient();
+  const [reacao, setReacao] = useState("");
+  const [quantidade, setQuantidade] = useState("");
+  const [observacoes, setObservacoes] = useState("");
+  const dispensacoes = useQuery({
+    queryKey: ["dispensacoes-reacao", pessoa],
+    queryFn: () => listarDispensacoesReacao(pessoa),
+  });
+  const ativas = reacoes.filter((r) => r.esta_ativa);
+  const escolhida = ativas.find((r) => r.id_reacao === reacao);
+  const gravar = useMutation({
+    mutationFn: () =>
+      registrarDispensacaoReacao({
+        reacao,
+        quantidade: Number(quantidade),
+        data_dispensacao: hojeISO(),
+        observacoes,
+      }),
+    onSuccess: async () => {
+      setQuantidade("");
+      setObservacoes("");
+      await cliente.invalidateQueries({
+        queryKey: ["dispensacoes-reacao", pessoa],
+      });
+    },
+  });
+  if (reacoes.length === 0 && !dispensacoes.data?.results.length) return null;
+  return (
+    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+      <h2 className="font-semibold">Medicação para reações hansênicas</h2>
+      {ativas.map((r) => (
+        <p key={r.id_reacao} className="text-sm">
+          <strong>{RotuloTipoReacao[r.tipo_reacao]}</strong> ·{" "}
+          {r.medicacao_outra ||
+            (r.medicacao ? RotuloMedicacao[r.medicacao] : "Medicação não informada")}{" "}
+          · desde {formatarData(r.data_inicio)}
+        </p>
+      ))}
+      {ativas.length > 0 && (
+        <form
+          className="grid gap-3 sm:grid-cols-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            gravar.mutate();
+          }}
+        >
+          <Selecao
+            id="dispensacao-reacao"
+            rotulo="Reação e medicação"
+            required
+            larguraClasse="sm:col-span-3"
+            value={reacao}
+            onChange={(e) => setReacao(e.target.value)}
+          >
+            <option value="">Selecione…</option>
+            {ativas
+              .filter((r) => r.medicacao && (r.medicacao !== "OUTRA" || r.medicacao_outra))
+              .map((r) => (
+                <option key={r.id_reacao} value={r.id_reacao}>
+                  {RotuloTipoReacao[r.tipo_reacao]} —{" "}
+                  {r.medicacao_outra ||
+                    RotuloMedicacao[r.medicacao as keyof typeof RotuloMedicacao]}
+                </option>
+              ))}
+          </Selecao>
+          <Campo
+            id="quantidade-medicacao"
+            rotulo="Quantidade (unidades)"
+            type="number"
+            min={1}
+            step={1}
+            required
+            larguraClasse="sm:col-span-3"
+            value={quantidade}
+            onChange={(e) => setQuantidade(e.target.value)}
+          />
+          <Campo
+            id="observacoes-dispensacao"
+            rotulo="Observações"
+            larguraClasse="sm:col-span-6"
+            value={observacoes}
+            onChange={(e) => setObservacoes(e.target.value)}
+          />
+          <button
+            type="submit"
+            disabled={bloqueado || !escolhida || !quantidade || gravar.isPending}
+            className="rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 sm:col-span-3"
+          >
+            Registrar dispensação
+          </button>
+        </form>
+      )}
+      {gravar.isError && (
+        <p role="alert" className="text-sm text-red-800">
+          {gravar.error.message}
+        </p>
+      )}
+      {dispensacoes.isError && (
+        <p role="alert" className="text-sm text-red-800">
+          {dispensacoes.error.message}
+        </p>
+      )}
+      {(dispensacoes.data?.results ?? []).map((d) => (
+        <div key={d.id_dispensacao} className="border-t border-slate-100 pt-2 text-sm">
+          {formatarData(d.data_dispensacao)} · {d.medicacao_outra || RotuloMedicacao[d.medicacao]} ·{" "}
+          {d.quantidade} unidades {d.observacoes && `· ${d.observacoes}`}
+        </div>
+      ))}
+    </section>
+  );
+}
 
 function Cabecalho() {
   return (
     <div>
       <h1 className="text-2xl font-bold tracking-tight">Farmácia</h1>
       <p className="text-sm text-slate-500">
-        Dispensação mensal da PQT, com bloqueio de planejamento familiar.
+        Dispensação da PQT e das medicações para reações hansênicas.
       </p>
     </div>
   );
@@ -429,7 +549,7 @@ export function Farmacia() {
   return (
     <div className="space-y-6">
       <Cabecalho />
-      <TabelaPessoas destino={(p) => `/farmacia/${p.id_pessoa}`} statusPadrao={STATUS_PADRAO} />
+      <TabelaPessoas destino={(p) => `/farmacia/${p.id_pessoa}`} farmaciaAtiva />
     </div>
   );
 }
@@ -458,6 +578,11 @@ export function FarmaciaPaciente() {
   });
 
   const emTratamento = fichas.data?.results.find((c) => c.esta_ativo) ?? null;
+  const reacoes = useQuery({
+    queryKey: ["reacoes", id],
+    queryFn: () => listarReacoes(id),
+    enabled: id !== "",
+  });
   const paciente = pessoa.data;
 
   return (
@@ -485,6 +610,12 @@ export function FarmaciaPaciente() {
         <Link to="/farmacia" className="text-sm font-medium text-teal-700 underline">
           Trocar paciente
         </Link>
+        <Link
+          to={`/pacientes/${id}/vigilancia`}
+          className="text-sm font-medium text-teal-700 underline"
+        >
+          Prontuário e reações
+        </Link>
       </div>
 
       {decisao.isPending ? (
@@ -501,11 +632,21 @@ export function FarmaciaPaciente() {
 
           {emTratamento === null ? (
             <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-slate-500">
-              Esta pessoa não tem tratamento em curso. Notifique o caso na aba
-              Diagnóstico do prontuário antes de dispensar.
+              Nenhum tratamento de PQT em curso. Confira as reações e medicações abaixo.
             </p>
           ) : (
             <PainelDose confirmacao={emTratamento} bloqueado={!decisao.data.liberado} />
+          )}
+          {reacoes.isError ? (
+            <p role="alert" className="text-red-800">
+              {reacoes.error.message}
+            </p>
+          ) : (
+            <PainelReacoes
+              pessoa={id}
+              reacoes={reacoes.data?.results ?? []}
+              bloqueado={!decisao.data.liberado}
+            />
           )}
         </>
       )}

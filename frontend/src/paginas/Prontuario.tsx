@@ -14,14 +14,14 @@
  * para a lista de pacientes daquela avaliação.
  */
 
-import { useQuery } from "@tanstack/react-query";
-import { Link, NavLink, Outlet, useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
 
-import { obterPessoa } from "../api/recursos";
+import { obterPessoa, removerPessoa } from "../api/recursos";
 import { moduloDaAvaliacao, type CaminhoAvaliacao } from "../avaliacoes";
 import { ICONE_DA_AVALIACAO } from "../componentes/icones";
 import { formatarCartaoSus, formatarCpf, formatarData, formatarTelefone } from "../formato";
-import { RotuloSexo, RotuloStatusGeral } from "../types";
+import { RotuloSexo, RotuloStatusGeral, type ISessao } from "../types";
 
 const ABAS = [
   { para: ".", rotulo: "Avaliação clínica", fim: true },
@@ -40,6 +40,11 @@ function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {
   );
 }
 
+function historico(resposta: boolean | null, descricao: string): string {
+  if (resposta === null) return "Não informado";
+  return resposta ? descricao || "Sim" : "Não";
+}
+
 export function Prontuario({
   avaliacao,
 }: {
@@ -47,6 +52,16 @@ export function Prontuario({
   avaliacao?: CaminhoAvaliacao;
 } = {}) {
   const { id = "" } = useParams();
+  const cliente = useQueryClient();
+  const navegar = useNavigate();
+  const sessao = cliente.getQueryData<ISessao>(["sessao"]);
+  const remover = useMutation({
+    mutationFn: () => removerPessoa(id),
+    onSuccess: () => {
+      navegar("/pacientes", { replace: true });
+      void cliente.invalidateQueries();
+    },
+  });
   const modulo = avaliacao ? moduloDaAvaliacao(avaliacao) : undefined;
   const Icone = avaliacao ? ICONE_DA_AVALIACAO[avaliacao] : undefined;
   const pessoa = useQuery({
@@ -102,9 +117,46 @@ export function Prontuario({
               {p.gestante && " · gestante"}
             </p>
           </div>
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700">
-            {RotuloStatusGeral[p.status_geral]}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700">
+              {RotuloStatusGeral[p.status_geral]}
+            </span>
+            <Link
+              to={`/pacientes/${id}/editar`}
+              className="rounded-md border border-teal-700 px-3 py-1.5 text-sm font-medium text-teal-800"
+            >
+              Editar cadastro
+            </Link>
+            <Link
+              to={`/farmacia/${id}`}
+              className="rounded-md border border-teal-700 px-3 py-1.5 text-sm font-medium text-teal-800"
+            >
+              Farmácia
+            </Link>
+            <Link
+              to={`/pacientes/${id}/imprimir`}
+              className="rounded-md border border-teal-700 px-3 py-1.5 text-sm font-medium text-teal-800"
+            >
+              Imprimir prontuário
+            </Link>
+            {sessao?.autenticado && sessao.e_administrador && (
+              <button
+                type="button"
+                disabled={remover.isPending}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      `Remover ${p.nome_completo} das listas do sistema? O histórico ficará arquivado.`,
+                    )
+                  )
+                    remover.mutate();
+                }}
+                className="rounded-md border border-red-600 px-3 py-1.5 text-sm font-medium text-red-800"
+              >
+                Remover paciente
+              </button>
+            )}
+          </div>
         </div>
 
         <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -114,6 +166,22 @@ export function Prontuario({
           <Dado rotulo="UBS de referência" valor={p.unidade_nome} />
           <Dado rotulo="ACS" valor={p.acs_referencia} />
         </dl>
+        <dl className="mt-4 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-3">
+          <Dado
+            rotulo="Alergias medicamentosas"
+            valor={historico(p.alergias_medicamentosas, p.descricao_alergias_medicamentosas)}
+          />
+          <Dado rotulo="Comorbidades" valor={historico(p.comorbidades, p.descricao_comorbidades)} />
+          <Dado
+            rotulo="Medicamentos em uso"
+            valor={historico(p.medicamentos_em_uso, p.descricao_medicamentos_em_uso)}
+          />
+        </dl>
+        {remover.isError && (
+          <p role="alert" className="mt-3 text-sm text-red-800">
+            {remover.error.message}
+          </p>
+        )}
       </header>
 
       {!avaliacao && (

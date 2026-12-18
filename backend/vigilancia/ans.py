@@ -41,9 +41,9 @@ ACHADOS_OLHO_GRAU_1: Final = (
     ("diminuicao_forca_palpebras", "Diminuição da força muscular das pálpebras superiores"),
 )
 
-#: Deformidades visíveis do olho — grau 2. O lagoftalmo não tem marcação própria:
-#: é derivado da fenda ao fechar os olhos com força (`fenda_mm > 0`).
+#: Deformidades visíveis do olho — grau 2, incluindo o lagoftalmo.
 ACHADOS_OLHO_GRAU_2: Final = (
+    ("lagoftalmo", "Lagoftalmo"),
     ("triquiase", "Triquíase"),
     ("ectropio", "Ectrópio"),
     ("opacidade_corneana", "Opacidade corneana"),
@@ -92,6 +92,7 @@ FORCA_NORMAL: Final = 5
 #: Deficiências visíveis sem símbolo no desenho — grau 2.
 ACHADOS_MAO: Final = (("mao_caida", "Mão caída"), ("atrofia_muscular", "Atrofia muscular"))
 ACHADOS_PE: Final = (("pe_caido", "Pé caído"), ("atrofia_muscular", "Atrofia muscular"))
+
 
 class PontoSensitivo(NamedTuple):
     """Ponto de teste do desenho oficial (`.context/images/`).
@@ -311,9 +312,7 @@ def _sensibilidade_alterada(pontos: dict[str, Any]) -> bool:
 
 
 def _forca_reduzida(forcas: dict[str, Any]) -> bool:
-    return any(
-        (n := _numero(valor)) is not None and n < FORCA_NORMAL for valor in forcas.values()
-    )
+    return any((n := _numero(valor)) is not None and n < FORCA_NORMAL for valor in forcas.values())
 
 
 # --------------------------------------------------------------------------
@@ -325,10 +324,12 @@ def _grau_de_um_olho(olho: dict[str, Any]) -> int | None:
     if not olho:
         return None
     fenda = _numero(olho.get("fenda_mm"))
+    fenda_sem_forca = _numero(olho.get("fenda_sem_forca_mm"))
     acuidade = _numero(olho.get("acuidade_visual"))
     if (
         _algum(olho, ACHADOS_OLHO_GRAU_2)
         or (fenda is not None and fenda > 0)  # lagoftalmo
+        or (fenda_sem_forca is not None and fenda_sem_forca > 0)
         or (acuidade is not None and acuidade < ACUIDADE_GRAU_2)
     ):
         return 2
@@ -346,9 +347,7 @@ def _grau_de_um_membro(
     forca = _dicionario(motor, "forca")
     achados = _dicionario(motor, "achados")
     pontos = _dicionario(sensibilidade, "pontos")
-    tipos = {
-        a.get("tipo") for a in _lista(sensibilidade, "anotacoes") if isinstance(a, dict)
-    }
+    tipos = {a.get("tipo") for a in _lista(sensibilidade, "anotacoes") if isinstance(a, dict)}
     if not forca and not achados and not pontos and not tipos:
         return None
 
@@ -391,18 +390,14 @@ def calcular_gif(
     motor_maos = _dicionario(mapa_forca_motora, "maos")
     sens_maos = _dicionario(mapa_sensibilidade_monofilamentos, "maos")
     mao_d, mao_e = (
-        _grau_de_um_membro(
-            _dicionario(motor_maos, lado), _dicionario(sens_maos, lado), ACHADOS_MAO
-        )
+        _grau_de_um_membro(_dicionario(motor_maos, lado), _dicionario(sens_maos, lado), ACHADOS_MAO)
         for lado in LADOS_MAO
     )
 
     motor_pes = _dicionario(mapa_forca_motora, "pes")
     sens_pes = _dicionario(mapa_sensibilidade_monofilamentos, "pes")
     pe_d, pe_e = (
-        _grau_de_um_membro(
-            _dicionario(motor_pes, lado), _dicionario(sens_pes, lado), ACHADOS_PE
-        )
+        _grau_de_um_membro(_dicionario(motor_pes, lado), _dicionario(sens_pes, lado), ACHADOS_PE)
         for lado in LADOS_PE
     )
 
@@ -440,7 +435,7 @@ def ficha_em_branco() -> dict[str, Any]:
     olho: dict[str, Any] = {
         **dict.fromkeys((c for c, _ in ACHADOS_OLHO_GRAU_1), False),
         **dict.fromkeys((c for c, _ in ACHADOS_OLHO_GRAU_2), False),
-        "fecha_sem_forca": "",
+        "fenda_sem_forca_mm": None,
         "fenda_mm": None,
         "acuidade_visual": None,
     }

@@ -35,7 +35,10 @@ export function opcoes<T extends string>(rotulos: Record<T, string>): IOpcao<T>[
 
 export const Sexo = { MASCULINO: "M", FEMININO: "F" } as const;
 export type Sexo = (typeof Sexo)[keyof typeof Sexo];
-export const RotuloSexo: Record<Sexo, string> = { M: "Masculino", F: "Feminino" };
+export const RotuloSexo: Record<Sexo, string> = {
+  M: "Masculino",
+  F: "Feminino",
+};
 
 export const EstadoCivil = {
   SOLTEIRO: "SOLTEIRO",
@@ -140,15 +143,18 @@ export const OrigemEncaminhamento = {
   UBS: "UBS",
   BUSCA_ATIVA: "BUSCA_ATIVA",
   CONTATO_INTRADOMICILIAR: "CONTATO_INTRADOMICILIAR",
+  ESPECIALISTA_PRIVADO: "ESPECIALISTA_PRIVADO",
+  UNIDADE_HOSPITALAR: "UNIDADE_HOSPITALAR",
   OUTRO_SERVICO: "OUTRO_SERVICO",
 } as const;
-export type OrigemEncaminhamento =
-  (typeof OrigemEncaminhamento)[keyof typeof OrigemEncaminhamento];
+export type OrigemEncaminhamento = (typeof OrigemEncaminhamento)[keyof typeof OrigemEncaminhamento];
 export const RotuloOrigemEncaminhamento: Record<OrigemEncaminhamento, string> = {
   DEMANDA_ESPONTANEA: "Demanda espontânea",
   UBS: "Encaminhado pela UBS",
   BUSCA_ATIVA: "Busca ativa / ACS",
   CONTATO_INTRADOMICILIAR: "Contato intradomiciliar",
+  ESPECIALISTA_PRIVADO: "Especialista/privado",
+  UNIDADE_HOSPITALAR: "Unidade hospitalar",
   OUTRO_SERVICO: "Outro serviço de saúde",
 };
 
@@ -369,9 +375,15 @@ export const RotuloTipoAlta: Record<TipoAlta, string> = {
 /* ------------------------------------------------------ Contatos e vigilância */
 
 /** Mês de retorno do monitoramento. É `IntegerChoices` no backend: chega como número. */
-export const MesAcompanhamento = { MES_3: 3, MES_6: 6, MES_12: 12 } as const;
+export const MesAcompanhamento = {
+  MES_0: 0,
+  MES_3: 3,
+  MES_6: 6,
+  MES_12: 12,
+} as const;
 export type MesAcompanhamento = (typeof MesAcompanhamento)[keyof typeof MesAcompanhamento];
 export const RotuloMesAcompanhamento: Record<MesAcompanhamento, string> = {
+  0: "0 meses",
   3: "3 meses",
   6: "6 meses",
   12: "12 meses",
@@ -401,7 +413,10 @@ export const RotuloGrauParentesco: Record<GrauParentesco, string> = {
   SEM_PARENTESCO: "Sem parentesco",
 };
 
-export const TipoContato = { DOMICILIAR: "DOMICILIAR", SOCIAL: "SOCIAL" } as const;
+export const TipoContato = {
+  DOMICILIAR: "DOMICILIAR",
+  SOCIAL: "SOCIAL",
+} as const;
 export type TipoContato = (typeof TipoContato)[keyof typeof TipoContato];
 export const RotuloTipoContato: Record<TipoContato, string> = {
   DOMICILIAR: "Domiciliar",
@@ -419,8 +434,7 @@ export const ResultadoTesteRapido = {
   NAO_REAGENTE: "NAO_REAGENTE",
   INCONCLUSIVO: "INCONCLUSIVO",
 } as const;
-export type ResultadoTesteRapido =
-  (typeof ResultadoTesteRapido)[keyof typeof ResultadoTesteRapido];
+export type ResultadoTesteRapido = (typeof ResultadoTesteRapido)[keyof typeof ResultadoTesteRapido];
 export const RotuloResultadoTesteRapido: Record<ResultadoTesteRapido, string> = {
   REAGENTE: "Reagente",
   NAO_REAGENTE: "Não reagente",
@@ -428,6 +442,10 @@ export const RotuloResultadoTesteRapido: Record<ResultadoTesteRapido, string> = 
 };
 
 export const DesfechoConduta = {
+  BCG_VP: "BCG_VP",
+  BCG_VA: "BCG_VA",
+  AVALIACAO_MEDICA: "AVALIACAO_MEDICA",
+  OUTROS: "OUTROS",
   VACINACAO_BCG: "VACINACAO_BCG",
   VIGILANCIA_ATIVA: "VIGILANCIA_ATIVA",
   ENCAMINHADO_TRIAGEM: "ENCAMINHADO_TRIAGEM",
@@ -435,6 +453,10 @@ export const DesfechoConduta = {
 } as const;
 export type DesfechoConduta = (typeof DesfechoConduta)[keyof typeof DesfechoConduta];
 export const RotuloDesfechoConduta: Record<DesfechoConduta, string> = {
+  BCG_VP: "Vacinação BCG-ID + VP",
+  BCG_VA: "Vacinação BCG-ID + VA",
+  AVALIACAO_MEDICA: "Encaminhar para avaliação médica",
+  OUTROS: "Outros",
   VACINACAO_BCG: "Vacinação BCG",
   VIGILANCIA_ATIVA: "Vigilância ativa",
   ENCAMINHADO_TRIAGEM: "Encaminhado para triagem",
@@ -455,19 +477,23 @@ export const RotuloResultadoBetaHcg: Record<ResultadoBetaHcg, string> = {
   NAO_REALIZADO: "Não realizado",
 };
 
-export const TipoReacao = { TIPO_1: "TIPO_1", TIPO_2: "TIPO_2" } as const;
+export const TipoReacao = {
+  TIPO_1: "TIPO_1",
+  TIPO_2: "TIPO_2",
+  TIPOS_1_E_2: "TIPOS_1_E_2",
+} as const;
 export type TipoReacao = (typeof TipoReacao)[keyof typeof TipoReacao];
 export const RotuloTipoReacao: Record<TipoReacao, string> = {
   TIPO_1: "Tipo 1 (reação reversa)",
   TIPO_2: "Tipo 2 (eritema nodoso hansênico)",
+  TIPOS_1_E_2: "Tipos 1 e 2",
 };
 
 export const ClassificacaoReacao = {
   TRATAMENTO_REACAO: "TRATAMENTO_REACAO",
   RECIDIVA: "RECIDIVA",
 } as const;
-export type ClassificacaoReacao =
-  (typeof ClassificacaoReacao)[keyof typeof ClassificacaoReacao];
+export type ClassificacaoReacao = (typeof ClassificacaoReacao)[keyof typeof ClassificacaoReacao];
 export const RotuloClassificacaoReacao: Record<ClassificacaoReacao, string> = {
   TRATAMENTO_REACAO: "Tratamento de reação (até 5 anos)",
   RECIDIVA: "Recidiva (após 5 anos, novo SINAN)",
@@ -506,12 +532,16 @@ export const Especialidade = {
   SERVICO_SOCIAL: "SERVICO_SOCIAL",
   FISIOTERAPIA: "FISIOTERAPIA",
   PSICOLOGIA: "PSICOLOGIA",
+  AVALIACAO_MEDICA: "AVALIACAO_MEDICA",
+  TECNICO_ENFERMAGEM: "TECNICO_ENFERMAGEM",
 } as const;
 export type Especialidade = (typeof Especialidade)[keyof typeof Especialidade];
 export const RotuloEspecialidade: Record<Especialidade, string> = {
   SERVICO_SOCIAL: "Serviço Social",
   FISIOTERAPIA: "Fisioterapia",
   PSICOLOGIA: "Psicologia",
+  AVALIACAO_MEDICA: "Avaliação médica",
+  TECNICO_ENFERMAGEM: "Técnico de enfermagem",
 };
 
 /* ------------------------------------------------------- Motor de alertas PQT */
@@ -586,7 +616,11 @@ export const MarcacaoDoMonofilamento: Record<
 
 /* ------------------------------------------------ Versão de testes (ADR 08) */
 
-export const TipoFeedback = { ERRO: "ERRO", SUGESTAO: "SUGESTAO", DUVIDA: "DUVIDA" } as const;
+export const TipoFeedback = {
+  ERRO: "ERRO",
+  SUGESTAO: "SUGESTAO",
+  DUVIDA: "DUVIDA",
+} as const;
 export type TipoFeedback = (typeof TipoFeedback)[keyof typeof TipoFeedback];
 export const RotuloTipoFeedback: Record<TipoFeedback, string> = {
   ERRO: "Erro",

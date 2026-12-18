@@ -55,6 +55,8 @@ function fichaEmBranco(pessoa: string): PayloadConfirmacaoDiagnostico {
     esquema_terapeutico: EsquemaTerapeutico.PQT_PB,
     classificacao_epidemiologica: ClassificacaoEpidemiologica.CASO_NOVO,
     modo_deteccao: ModoDeteccao.DEMANDA_ESPONTANEA,
+    baciloscopia_diagnostico: null,
+    baciloscopia_alta: null,
     data_alta: null,
     tipo_alta: "",
     pessoa,
@@ -70,6 +72,8 @@ function paraFormulario(c: IConfirmacaoDiagnostico): PayloadConfirmacaoDiagnosti
     esquema_terapeutico: c.esquema_terapeutico,
     classificacao_epidemiologica: c.classificacao_epidemiologica,
     modo_deteccao: c.modo_deteccao,
+    baciloscopia_diagnostico: c.baciloscopia_diagnostico,
+    baciloscopia_alta: c.baciloscopia_alta,
     data_alta: c.data_alta,
     tipo_alta: c.tipo_alta,
     pessoa: c.pessoa,
@@ -102,9 +106,7 @@ function Formulario({
 
   const salvar = useMutation({
     mutationFn: () =>
-      identificador === null
-        ? criarConfirmacao(ficha)
-        : atualizarConfirmacao(identificador, ficha),
+      identificador === null ? criarConfirmacao(ficha) : atualizarConfirmacao(identificador, ficha),
     onSuccess: async (gravada) => {
       await cliente.invalidateQueries();
       aoGravar(gravada.id_confirmacao);
@@ -144,9 +146,7 @@ function Formulario({
           dica="Só números. Pode ficar em branco até a notificação sair."
           value={ficha.numero_sinan ?? ""}
           erro={erros.numero_sinan}
-          onChange={(e) =>
-            alterar("numero_sinan", digitosDigitados(e.target.value, 50) || null)
-          }
+          onChange={(e) => alterar("numero_sinan", digitosDigitados(e.target.value, 50) || null)}
         />
         <Campo
           id="data_notificacao"
@@ -181,10 +181,7 @@ function Formulario({
           value={ficha.classificacao_epidemiologica}
           erro={erros.classificacao_epidemiologica}
           onChange={(e) =>
-            alterar(
-              "classificacao_epidemiologica",
-              e.target.value as ClassificacaoEpidemiologica,
-            )
+            alterar("classificacao_epidemiologica", e.target.value as ClassificacaoEpidemiologica)
           }
         >
           {opcoes(RotuloClassificacaoEpidemiologica).map((o) => (
@@ -199,6 +196,25 @@ function Formulario({
         titulo="Classificação clínica"
         descricao="A classificação operacional define a duração do esquema: 6 doses no PB, 12 no MB."
       >
+        <Campo
+          id="baciloscopia_diagnostico"
+          rotulo="Baciloscopia / diagnóstico (índice)"
+          type="number"
+          min={0}
+          max={6}
+          step="0.01"
+          larguraClasse="sm:col-span-6"
+          value={ficha.baciloscopia_diagnostico ?? ""}
+          erro={erros.baciloscopia_diagnostico}
+          dica={
+            ficha.baciloscopia_diagnostico === null
+              ? "0 significa negativa."
+              : Number(ficha.baciloscopia_diagnostico) === 0
+                ? "Negativa"
+                : "Positiva — repetir na alta."
+          }
+          onChange={(e) => alterar("baciloscopia_diagnostico", e.target.value || null)}
+        />
         <Selecao
           id="forma_clinica"
           rotulo="Forma clínica"
@@ -238,9 +254,7 @@ function Formulario({
           larguraClasse="sm:col-span-2"
           value={ficha.esquema_terapeutico}
           erro={erros.esquema_terapeutico}
-          onChange={(e) =>
-            alterar("esquema_terapeutico", e.target.value as EsquemaTerapeutico)
-          }
+          onChange={(e) => alterar("esquema_terapeutico", e.target.value as EsquemaTerapeutico)}
         >
           {opcoes(RotuloEsquemaTerapeutico).map((o) => (
             <option key={o.valor} value={o.valor}>
@@ -265,7 +279,10 @@ function Formulario({
           onChange={(e) => {
             const valor = e.target.value === "" ? null : e.target.value;
             alterar("data_alta", valor);
-            if (valor === null) alterar("tipo_alta", "");
+            if (valor === null) {
+              alterar("tipo_alta", "");
+              alterar("baciloscopia_alta", null);
+            }
           }}
         />
         <Selecao
@@ -290,10 +307,30 @@ function Formulario({
             </option>
           ))}
         </Selecao>
+        <Campo
+          id="baciloscopia_alta"
+          rotulo="Baciloscopia / alta (índice)"
+          type="number"
+          min={0}
+          max={6}
+          step="0.01"
+          larguraClasse="sm:col-span-3"
+          disabled={!encerrando}
+          value={ficha.baciloscopia_alta ?? ""}
+          erro={erros.baciloscopia_alta}
+          dica={
+            ficha.baciloscopia_alta === null
+              ? "Repetir na alta se o diagnóstico foi positivo."
+              : Number(ficha.baciloscopia_alta) === 0
+                ? "Negativa"
+                : "Positiva — repetir anualmente até zerar."
+          }
+          onChange={(e) => alterar("baciloscopia_alta", e.target.value || null)}
+        />
         {encerrando && ficha.tipo_alta === TipoAlta.CURA && (
           <p className="sm:col-span-6 rounded-md bg-violet-50 px-3 py-2 text-sm text-violet-900">
-            Alta por cura move o paciente para <strong>pós-alta</strong> e abre o
-            acompanhamento quinquenal.
+            Alta por cura move o paciente para <strong>pós-alta</strong> e abre o acompanhamento
+            quinquenal.
           </p>
         )}
         {encerrando && ficha.tipo_alta === TipoAlta.ABANDONO && (
@@ -323,11 +360,7 @@ function Formulario({
               : "Salvar ficha"}
         </button>
         {identificador === null && (
-          <button
-            type="button"
-            onClick={aoCancelar}
-            className="text-sm text-slate-600 underline"
-          >
+          <button type="button" onClick={aoCancelar} className="text-sm text-slate-600 underline">
             Cancelar
           </button>
         )}
@@ -356,7 +389,9 @@ export function AbaDiagnostico() {
   }
 
   const lista = fichas.data.results;
-  const atual = nova ? null : (lista.find((c) => c.id_confirmacao === escolhida) ?? lista[0] ?? null);
+  const atual = nova
+    ? null
+    : (lista.find((c) => c.id_confirmacao === escolhida) ?? lista[0] ?? null);
 
   return (
     <div className="space-y-5">
@@ -378,8 +413,7 @@ export function AbaDiagnostico() {
             >
               {formatarData(c.data_notificacao)}
               <span className="ml-1.5 text-xs text-slate-500">
-                {c.numero_sinan ?? "sem SINAN"} ·{" "}
-                {c.esta_ativo ? "em tratamento" : "encerrada"}
+                {c.numero_sinan ?? "sem SINAN"} · {c.esta_ativo ? "em tratamento" : "encerrada"}
               </span>
             </button>
           ))}

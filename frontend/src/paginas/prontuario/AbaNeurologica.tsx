@@ -216,12 +216,19 @@ function SecaoFace({
 }) {
   const { nariz, olhos } = mapa;
   const trocarNariz = (lado: "direito" | "esquerdo", item: string, valor: boolean) =>
-    aoMudar({ ...mapa, nariz: { ...nariz, [lado]: { ...nariz[lado], [item]: valor } } });
+    aoMudar({
+      ...mapa,
+      nariz: { ...nariz, [lado]: { ...nariz[lado], [item]: valor } },
+    });
   const trocarOlho = (
     lado: "direito" | "esquerdo",
     campo: keyof IAchadosOlho,
     valor: IAchadosOlho[keyof IAchadosOlho],
-  ) => aoMudar({ ...mapa, olhos: { ...olhos, [lado]: { ...olhos[lado], [campo]: valor } } });
+  ) =>
+    aoMudar({
+      ...mapa,
+      olhos: { ...olhos, [lado]: { ...olhos[lado], [campo]: valor } },
+    });
   const lados = ["direito", "esquerdo"] as const;
 
   const linhaSimNao = (item: IItemANS, dica?: string) => (
@@ -279,16 +286,18 @@ function SecaoFace({
       />
       <TabelaBilateral lados={LADOS_FACE}>
         {estrutura.achados_olho_grau_1.map((item) => linhaSimNao(item, "grau 1"))}
-        <Linha rotulo="Fecha olhos sem força">
+        <Linha rotulo="Lagoftalmo" dica="grau 2">
           {lados.map((lado) => (
             <Celula key={lado}>
-              <input
-                type="text"
-                aria-label={`Fecha olhos sem força — olho ${lado}`}
-                value={olhos[lado].fecha_sem_forca}
-                onChange={(e) => trocarOlho(lado, "fecha_sem_forca", e.target.value)}
+              <select
+                aria-label={`Lagoftalmo — olho ${lado}`}
+                value={String(olhos[lado].lagoftalmo ?? (olhos[lado].fenda_mm ?? 0) > 0)}
+                onChange={(e) => trocarOlho(lado, "lagoftalmo", e.target.value === "true")}
                 className={CLASSE_ENTRADA}
-              />
+              >
+                <option value="true">Sim</option>
+                <option value="false">Não</option>
+              </select>
             </Celula>
           ))}
         </Linha>
@@ -310,7 +319,27 @@ function SecaoFace({
             </Celula>
           ))}
         </Linha>
-        {estrutura.achados_olho_grau_2.map((item) => linhaSimNao(item, "grau 2"))}
+        <Linha rotulo="Fecha olhos sem força — fenda (mm)" dica="0 = sem fenda.">
+          {lados.map((lado) => (
+            <Celula key={lado}>
+              <div className="flex justify-center">
+                <Numero
+                  id={`olho-${lado}-fenda-sem-forca`}
+                  rotulo={`Fenda sem força em mm — olho ${lado}`}
+                  passo="0.5"
+                  valor={olhos[lado].fenda_sem_forca_mm ?? null}
+                  aoMudar={(v) => trocarOlho(lado, "fenda_sem_forca_mm", v)}
+                />
+              </div>
+              {olhos[lado].fecha_sem_forca && (
+                <small>Registro anterior: {olhos[lado].fecha_sem_forca}</small>
+              )}
+            </Celula>
+          ))}
+        </Linha>
+        {estrutura.achados_olho_grau_2
+          .filter((item) => item.chave !== "lagoftalmo")
+          .map((item) => linhaSimNao(item, "grau 2"))}
         <Linha
           rotulo="Acuidade visual"
           dica={`Decimal, optotipos "E" a 3 m. Abaixo de ${String(estrutura.acuidade_grau_2).replace(".", ",")} = grau 2.`}
@@ -458,8 +487,8 @@ function SecaoMembro({
         aoMudar={aoMudarNervos}
       />
       <p className="-mt-2 text-xs text-slate-500 sm:col-span-6">
-        {estrutura.alteracoes_nervo.map((a) => `${a.sigla} = ${a.rotulo}`).join(" · ")} ·
-        sem marcação = Normal (N). A palpação não entra no cálculo do GIF.
+        {estrutura.alteracoes_nervo.map((a) => `${a.sigla} = ${a.rotulo}`).join(" · ")} · sem
+        marcação = Normal (N). A palpação não entra no cálculo do GIF.
       </p>
 
       <Subtitulo>
@@ -479,7 +508,10 @@ function SecaoMembro({
                     onChange={(e) =>
                       aoMudarSegmento(lado.chave, {
                         ...s,
-                        forca: { ...s.forca, [acao.chave]: Number(e.target.value) },
+                        forca: {
+                          ...s.forca,
+                          [acao.chave]: Number(e.target.value),
+                        },
                       })
                     }
                     className={`${CLASSE_ENTRADA} bg-white`}
@@ -546,8 +578,7 @@ function FormularioANS({
     mapa_palpacao_nervos: avaliacao?.mapa_palpacao_nervos ?? branco.mapa_palpacao_nervos,
     mapa_forca_motora: avaliacao?.mapa_forca_motora ?? branco.mapa_forca_motora,
     mapa_sensibilidade_monofilamentos:
-      avaliacao?.mapa_sensibilidade_monofilamentos ??
-      branco.mapa_sensibilidade_monofilamentos,
+      avaliacao?.mapa_sensibilidade_monofilamentos ?? branco.mapa_sensibilidade_monofilamentos,
     observacoes: avaliacao?.observacoes ?? "",
   });
 
@@ -593,7 +624,10 @@ function FormularioANS({
           larguraClasse="sm:col-span-3"
           value={ficha.momento_avaliacao}
           onChange={(e) =>
-            setFicha({ ...ficha, momento_avaliacao: e.target.value as MomentoAvaliacao })
+            setFicha({
+              ...ficha,
+              momento_avaliacao: e.target.value as MomentoAvaliacao,
+            })
           }
         >
           {opcoes(RotuloMomentoAvaliacao).map((o) => (
@@ -633,11 +667,20 @@ function FormularioANS({
         lados={LADOS_MAO}
         queixas={motor.maos.queixas}
         aoMudarQueixas={(q) =>
-          setFicha({ ...ficha, mapa_forca_motora: { ...motor, maos: { ...motor.maos, queixas: q } } })
+          setFicha({
+            ...ficha,
+            mapa_forca_motora: {
+              ...motor,
+              maos: { ...motor.maos, queixas: q },
+            },
+          })
         }
         segmento={(lado) => motor.maos[lado as "direita" | "esquerda"]}
         aoMudarSegmento={(lado, s) =>
-          setFicha({ ...ficha, mapa_forca_motora: { ...motor, maos: { ...motor.maos, [lado]: s } } })
+          setFicha({
+            ...ficha,
+            mapa_forca_motora: { ...motor, maos: { ...motor.maos, [lado]: s } },
+          })
         }
       />
 
@@ -654,11 +697,17 @@ function FormularioANS({
         lados={LADOS_FACE}
         queixas={motor.pes.queixas}
         aoMudarQueixas={(q) =>
-          setFicha({ ...ficha, mapa_forca_motora: { ...motor, pes: { ...motor.pes, queixas: q } } })
+          setFicha({
+            ...ficha,
+            mapa_forca_motora: { ...motor, pes: { ...motor.pes, queixas: q } },
+          })
         }
         segmento={(lado) => motor.pes[lado as "direito" | "esquerdo"]}
         aoMudarSegmento={(lado, s) =>
-          setFicha({ ...ficha, mapa_forca_motora: { ...motor, pes: { ...motor.pes, [lado]: s } } })
+          setFicha({
+            ...ficha,
+            mapa_forca_motora: { ...motor, pes: { ...motor.pes, [lado]: s } },
+          })
         }
       />
 
@@ -680,7 +729,10 @@ function FormularioANS({
           aoMudar={(lado, v) =>
             setFicha({
               ...ficha,
-              mapa_sensibilidade_monofilamentos: { ...sens, maos: { ...sens.maos, [lado]: v } },
+              mapa_sensibilidade_monofilamentos: {
+                ...sens,
+                maos: { ...sens.maos, [lado]: v },
+              },
             })
           }
         />
@@ -695,7 +747,10 @@ function FormularioANS({
           aoMudar={(lado, v) =>
             setFicha({
               ...ficha,
-              mapa_sensibilidade_monofilamentos: { ...sens, pes: { ...sens.pes, [lado]: v } },
+              mapa_sensibilidade_monofilamentos: {
+                ...sens,
+                pes: { ...sens.pes, [lado]: v },
+              },
             })
           }
         />
@@ -726,11 +781,7 @@ function FormularioANS({
           {salvar.isPending ? "Gravando…" : "Salvar e calcular GIF"}
         </button>
         {avaliacao === null && (
-          <button
-            type="button"
-            onClick={aoCancelar}
-            className="text-sm text-slate-600 underline"
-          >
+          <button type="button" onClick={aoCancelar} className="text-sm text-slate-600 underline">
             Cancelar
           </button>
         )}
@@ -749,7 +800,10 @@ export function AbaNeurologica() {
   const [escolhida, setEscolhida] = useState<string | null>(null);
   const [criandoNova, setCriandoNova] = useState(false);
 
-  const estrutura = useQuery({ queryKey: ["ans-estrutura"], queryFn: obterEstruturaANS });
+  const estrutura = useQuery({
+    queryKey: ["ans-estrutura"],
+    queryFn: obterEstruturaANS,
+  });
   const avaliacoes = useQuery({
     queryKey: ["ans", paciente.id_pessoa],
     queryFn: () => listarAvaliacoesNeurologicas(paciente.id_pessoa),
@@ -786,7 +840,9 @@ export function AbaNeurologica() {
 
       <div className="flex flex-wrap items-center gap-3">
         {criandoNova && (
-          <span className="text-sm font-medium text-slate-700">Nova avaliação em preenchimento</span>
+          <span className="text-sm font-medium text-slate-700">
+            Nova avaliação em preenchimento
+          </span>
         )}
         <button
           type="button"
@@ -802,7 +858,8 @@ export function AbaNeurologica() {
 
       {atual === null && !criandoNova ? (
         <EstadoVazio>
-          Nenhuma avaliação neurológica registrada para {paciente.nome_completo}.
+          Nenhuma avaliação neurológica registrada para {paciente.nome_completo}
+          .
           <br />
           Clique em <strong>Nova avaliação</strong> para preencher a ANS.
         </EstadoVazio>

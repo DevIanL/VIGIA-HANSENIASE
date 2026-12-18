@@ -47,9 +47,7 @@ export function TriagemNova() {
   const [origem, setOrigem] = useState<OrigemEncaminhamento>(
     OrigemEncaminhamento.DEMANDA_ESPONTANEA,
   );
-  const [desfecho, setDesfecho] = useState<DesfechoTriagem>(
-    DesfechoTriagem.ENCAMINHADO_CONSULTA,
-  );
+  const [desfecho, setDesfecho] = useState<DesfechoTriagem>(DesfechoTriagem.ENCAMINHADO_CONSULTA);
   const [observacoes, setObservacoes] = useState("");
   const [erros, setErros] = useState<IErroValidacao>({});
   const [falhaGeral, setFalhaGeral] = useState<string | null>(null);
@@ -65,6 +63,7 @@ export function TriagemNova() {
       const pessoa = pessoaExistente
         ? await atualizarPessoa(pessoaExistente.id_pessoa, semSituacao(ficha))
         : await criarPessoa(ficha);
+      setPessoaExistente(pessoa);
       return criarTriagem({
         pessoa: pessoa.id_pessoa,
         data_hora_atendimento: new Date().toISOString(),
@@ -139,9 +138,8 @@ export function TriagemNova() {
               <div>
                 <div className="font-medium">{pessoaExistente.nome_completo}</div>
                 <div className="text-xs text-slate-600">
-                  {formatarData(pessoaExistente.data_nascimento)} · {pessoaExistente.idade}{" "}
-                  anos · {RotuloStatusGeral[pessoaExistente.status_geral]} ·{" "}
-                  {pessoaExistente.unidade_nome}
+                  {formatarData(pessoaExistente.data_nascimento)} · {pessoaExistente.idade} anos ·{" "}
+                  {RotuloStatusGeral[pessoaExistente.status_geral]} · {pessoaExistente.unidade_nome}
                 </div>
               </div>
               <button
@@ -162,12 +160,7 @@ export function TriagemNova() {
 
       {/* --- Passos 2 e 3: ficha SINAN — nova, ou a existente para conferir --- */}
       {identificado && (
-        <FichaCadastral
-          ficha={ficha}
-          alterar={alterarFicha}
-          erros={erros}
-          numeroInicial={2}
-        />
+        <FichaCadastral ficha={ficha} alterar={alterarFicha} erros={erros} numeroInicial={2} />
       )}
 
       {/* --- Passo 4: a triagem em si --- */}
@@ -205,7 +198,7 @@ export function TriagemNova() {
           </Selecao>
           <AreaTexto
             id="observacoes_iniciais"
-            rotulo="Observações da recepção"
+            rotulo="Observações"
             larguraClasse="sm:col-span-6"
             value={observacoes}
             erro={erros.observacoes_iniciais}
@@ -213,9 +206,9 @@ export function TriagemNova() {
           />
           {desfecho === DesfechoTriagem.DESCARTADO && (
             <p className="sm:col-span-6 rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-700">
-              O caso será marcado como <strong>descartado</strong>: sai da lista de
-              pacientes ativos, mas <strong>permanece no banco</strong> contando como
-              produtividade do serviço.
+              O caso será marcado como <strong>descartado</strong>: sai da lista de pacientes
+              ativos, mas <strong>permanece no banco</strong> contando como produtividade do
+              serviço.
             </p>
           )}
         </Bloco>

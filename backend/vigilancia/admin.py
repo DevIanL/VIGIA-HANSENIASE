@@ -17,6 +17,7 @@ from vigilancia.models import (
     AvaliacaoClinica,
     AvaliacaoNeurologica,
     ConfirmacaoDiagnostico,
+    DispensacaoReacao,
     FeedbackTeste,
     InvestigacaoLaboratorial,
     Lesao,
@@ -40,8 +41,16 @@ class UnidadeSaudeAdmin(admin.ModelAdmin[UnidadeSaude]):
 @admin.register(Pessoa)
 class PessoaAdmin(admin.ModelAdmin[Pessoa]):
     list_display = ("nome_completo", "data_nascimento", "sexo", "status_geral", "unidade")
-    list_filter = ("status_geral", "sexo", "gestante", "unidade")
+    list_filter = ("status_geral", "sexo", "gestante", "unidade", "arquivado_em")
     search_fields = ("nome_completo", "cartao_sus", "cpf", "nome_mae")
+
+    def has_delete_permission(self, request: HttpRequest, obj: Pessoa | None = None) -> bool:
+        return request.user.is_superuser
+
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: Pessoa | None = None
+    ) -> tuple[str, ...]:
+        return () if request.user.is_superuser else ("arquivado_em",)
 
 
 @admin.register(AtendimentoTriagem)
@@ -156,6 +165,12 @@ class ReacaoHansenicaAdmin(admin.ModelAdmin[ReacaoHansenica]):
     list_display = ("pessoa", "tipo_reacao", "medicacao", "data_inicio", "data_fim")
     list_filter = ("tipo_reacao", "classificacao", "medicacao")
     search_fields = ("pessoa__nome_completo",)
+
+
+@admin.register(DispensacaoReacao)
+class DispensacaoReacaoAdmin(admin.ModelAdmin[DispensacaoReacao]):
+    list_display = ("reacao", "data_dispensacao", "medicacao", "quantidade")
+    search_fields = ("reacao__pessoa__nome_completo",)
 
 
 @admin.register(AcompanhamentoPosAlta)

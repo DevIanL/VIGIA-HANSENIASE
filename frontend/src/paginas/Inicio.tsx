@@ -43,7 +43,7 @@ const ATALHOS = [
   },
   {
     para: "/recepcao",
-    rotulo: "Recepção",
+    rotulo: "Cadastro",
     descricao: "Triagens do dia e seus desfechos",
     icone: IconeRecepcao,
   },
@@ -75,7 +75,7 @@ const ATALHOS = [
 
 const JORNADA = [
   {
-    titulo: "Recepção e triagem",
+    titulo: "Cadastro e triagem",
     texto:
       "Quem chega pela porta aberta é cadastrado e triado. Caso descartado encerra a jornada, mas continua no banco para a estatística.",
     para: "/recepcao",
@@ -107,8 +107,14 @@ const JORNADA = [
 ];
 
 function ResumoDoDia() {
-  const painel = useQuery({ queryKey: ["alertas-pqt"], queryFn: obterPainelAlertas });
-  const exames = useQuery({ queryKey: ["exames-pendentes"], queryFn: listarExamesPendentes });
+  const painel = useQuery({
+    queryKey: ["alertas-pqt"],
+    queryFn: obterPainelAlertas,
+  });
+  const exames = useQuery({
+    queryKey: ["exames-pendentes"],
+    queryFn: listarExamesPendentes,
+  });
   const contatos = useQuery({
     queryKey: ["contatos-sintomaticos"],
     queryFn: listarContatosComSintomas,
@@ -174,10 +180,7 @@ export function Inicio({ sessao }: { sessao: SessaoAutenticada }) {
       <section className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-semibold">Resumo do dia</h2>
-          <Link
-            to="/dashboard"
-            className="text-sm font-medium text-teal-700 hover:text-teal-900"
-          >
+          <Link to="/dashboard" className="text-sm font-medium text-teal-700 hover:text-teal-900">
             Ver dashboard completo →
           </Link>
         </div>
@@ -197,9 +200,7 @@ export function Inicio({ sessao }: { sessao: SessaoAutenticada }) {
                 <atalho.icone />
               </span>
               <span className="leading-tight">
-                <span className="block text-sm font-semibold text-slate-900">
-                  {atalho.rotulo}
-                </span>
+                <span className="block text-sm font-semibold text-slate-900">{atalho.rotulo}</span>
                 <span className="mt-0.5 block text-xs text-slate-500">{atalho.descricao}</span>
               </span>
             </Link>

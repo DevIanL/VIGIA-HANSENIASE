@@ -20,7 +20,7 @@ export function Pacientes() {
         instrucao="Escolha a pessoa para abrir o prontuário completo"
       />
 
-      <TabelaPessoas destino={(p) => `/pacientes/${p.id_pessoa}`} />
+      <TabelaPessoas destino={(p) => `/pacientes/${p.id_pessoa}`} somentePacientes />
     </div>
   );
 }

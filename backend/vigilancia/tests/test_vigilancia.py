@@ -248,6 +248,7 @@ def corpo_de_contato_novo(indice: Pessoa, unidade: UnidadeSaude) -> dict[str, ob
         "grau_parentesco": "FILHO",
         "tipo_contato": "DOMICILIAR",
         "nome_completo": "Filho do Indice",
+        "cpf": "52998224725",
         "data_nascimento": "2012-05-10",
         "sexo": "M",
         "unidade": str(unidade.pk),

@@ -147,6 +147,7 @@ class Pessoa(ModeloNormalizado):
         TRANSFERIDO = "TRANSFERIDO", "Transferido para outro serviço"
 
     id_pessoa = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    arquivado_em = models.DateTimeField("arquivado em", null=True, blank=True)
 
     # --- Identificação ---
     nome_completo = models.CharField("nome completo", max_length=255)
@@ -162,14 +163,12 @@ class Pessoa(ModeloNormalizado):
         blank=True,
         validators=(RegexValidator(r"^\d{15}$", "O cartão SUS deve ter exatamente 15 dígitos."),),
     )
-    # Mesmo raciocínio do cartão SUS: único, e nulo — não "" — quando a pessoa chega
-    # sem o documento, para vários cadastros sem CPF conviverem sob a UNIQUE.
-    cpf = models.CharField(
+    # O cadastro exige CPF. NULL é mantido no banco para preservar registros antigos.
+    cpf = models.CharField(  # noqa: DJ001 — NULL preserva cadastros antigos sem CPF.
         "CPF",
         max_length=11,
         unique=True,
         null=True,
-        blank=True,
         validators=(validar_cpf,),
     )
     rg = models.CharField("RG", max_length=20, blank=True)
@@ -179,14 +178,19 @@ class Pessoa(ModeloNormalizado):
         max_length=20,
         blank=True,
         validators=(
-            RegexValidator(
-                r"^(\d{10,11})?$", "Informe o telefone com DDD: 10 ou 11 dígitos."
-            ),
+            RegexValidator(r"^(\d{10,11})?$", "Informe o telefone com DDD: 10 ou 11 dígitos."),
         ),
     )
     sexo = models.CharField("sexo", max_length=1, choices=Sexo.choices)
     nome_mae = models.CharField("nome da mãe", max_length=255, blank=True)
     nome_pai = models.CharField("nome do pai", max_length=255, blank=True)
+
+    alergias_medicamentosas = models.BooleanField("alergias medicamentosas", null=True, blank=True)
+    descricao_alergias_medicamentosas = models.TextField("quais alergias", blank=True)
+    comorbidades = models.BooleanField("comorbidades", null=True, blank=True)
+    descricao_comorbidades = models.TextField("quais comorbidades", blank=True)
+    medicamentos_em_uso = models.BooleanField("medicamentos em uso", null=True, blank=True)
+    descricao_medicamentos_em_uso = models.TextField("quais medicamentos", blank=True)
 
     # --- Perfil sociodemográfico (SINAN) ---
     estado_civil = models.CharField(
@@ -195,9 +199,7 @@ class Pessoa(ModeloNormalizado):
         choices=EstadoCivil.choices,
         default=EstadoCivil.IGNORADO,
     )
-    cor = models.CharField(
-        "cor/raça", max_length=20, choices=Cor.choices, default=Cor.IGNORADA
-    )
+    cor = models.CharField("cor/raça", max_length=20, choices=Cor.choices, default=Cor.IGNORADA)
     escolaridade = models.CharField(
         "escolaridade",
         max_length=100,
@@ -265,6 +267,9 @@ class Pessoa(ModeloNormalizado):
         "cpf": normalizar_digitos_ou_nulo,
         "telefone": normalizar_digitos,
         "rg": normalizar_documento,
+        "descricao_alergias_medicamentosas": normalizar_texto_livre,
+        "descricao_comorbidades": normalizar_texto_livre,
+        "descricao_medicamentos_em_uso": normalizar_texto_livre,
     }
 
     class Meta:
@@ -312,6 +317,8 @@ class AtendimentoTriagem(ModeloNormalizado):
         UBS = "UBS", "Encaminhado pela UBS"
         BUSCA_ATIVA = "BUSCA_ATIVA", "Busca ativa / ACS"
         CONTATO_INTRADOMICILIAR = "CONTATO_INTRADOMICILIAR", "Contato intradomiciliar"
+        ESPECIALISTA_PRIVADO = "ESPECIALISTA_PRIVADO", "Especialista/privado"
+        UNIDADE_HOSPITALAR = "UNIDADE_HOSPITALAR", "Unidade hospitalar"
         OUTRO_SERVICO = "OUTRO_SERVICO", "Outro serviço de saúde"
 
     class Desfecho(models.TextChoices):
@@ -364,9 +371,7 @@ class AtendimentoTriagem(ModeloNormalizado):
 class AvaliacaoClinica(ModeloNormalizado):
     """Consulta médica: anamnese e levantamento da suspeita clínica (SOAP)."""
 
-    id_avaliacao_clinica = models.UUIDField(
-        primary_key=True, default=uuid.uuid4, editable=False
-    )
+    id_avaliacao_clinica = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     data_hora_avaliacao_clinica = models.DateTimeField(
         "data e hora da consulta", default=timezone.now
     )
@@ -782,6 +787,22 @@ class ConfirmacaoDiagnostico(ModeloNormalizado):
     modo_deteccao = models.CharField(
         "modo de detecção", max_length=50, choices=ModoDeteccao.choices
     )
+    baciloscopia_diagnostico = models.DecimalField(
+        "índice baciloscópico no diagnóstico",
+        max_digits=3,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=(MinValueValidator(0), MaxValueValidator(6)),
+    )
+    baciloscopia_alta = models.DecimalField(
+        "índice baciloscópico na alta",
+        max_digits=3,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=(MinValueValidator(0), MaxValueValidator(6)),
+    )
 
     pessoa = models.ForeignKey(
         Pessoa,
@@ -914,6 +935,7 @@ class MonitoramentoContato(ModeloNormalizado):
     """
 
     class MesAcompanhamento(models.IntegerChoices):
+        MES_0 = 0, "0 meses"
         MES_3 = 3, "3 meses"
         MES_6 = 6, "6 meses"
         MES_12 = 12, "12 meses"
@@ -981,6 +1003,11 @@ class PossuiContato(models.Model):
         INCONCLUSIVO = "INCONCLUSIVO", "Inconclusivo"
 
     class DesfechoConduta(models.TextChoices):
+        BCG_VP = "BCG_VP", "Vacinação BCG-ID + VP"
+        BCG_VA = "BCG_VA", "Vacinação BCG-ID + VA"
+        AVALIACAO_MEDICA = "AVALIACAO_MEDICA", "Encaminhar para avaliação médica"
+        OUTROS = "OUTROS", "Outros"
+        # Valores históricos continuam legíveis nos registros anteriores.
         VACINACAO_BCG = "VACINACAO_BCG", "Vacinação BCG"
         VIGILANCIA_ATIVA = "VIGILANCIA_ATIVA", "Vigilância ativa"
         ENCAMINHADO_TRIAGEM = "ENCAMINHADO_TRIAGEM", "Encaminhado para triagem"
@@ -1025,6 +1052,7 @@ class PossuiContato(models.Model):
     desfecho_conduta = models.CharField(
         "desfecho / conduta", max_length=50, choices=DesfechoConduta.choices, blank=True
     )
+    conduta_outra = models.TextField("outra conduta", blank=True)
 
     class Meta:
         db_table = "possui_contato"
@@ -1149,6 +1177,7 @@ class ReacaoHansenica(ModeloNormalizado):
     class TipoReacao(models.TextChoices):
         TIPO_1 = "TIPO_1", "Tipo 1 (reação reversa)"
         TIPO_2 = "TIPO_2", "Tipo 2 (eritema nodoso hansênico)"
+        TIPOS_1_E_2 = "TIPOS_1_E_2", "Tipos 1 e 2"
 
     class Classificacao(models.TextChoices):
         TRATAMENTO_REACAO = "TRATAMENTO_REACAO", "Tratamento de reação (até 5 anos)"
@@ -1176,6 +1205,7 @@ class ReacaoHansenica(ModeloNormalizado):
     medicacao = models.CharField(
         "medicação utilizada", max_length=20, choices=Medicacao.choices, blank=True
     )
+    medicacao_outra = models.TextField("outra medicação", blank=True)
     conduta = models.TextField("conduta", blank=True)
 
     pessoa = models.ForeignKey(
@@ -1195,7 +1225,7 @@ class ReacaoHansenica(ModeloNormalizado):
         verbose_name="tratamento de origem",
     )
 
-    NORMALIZACAO = {"conduta": normalizar_texto_livre}
+    NORMALIZACAO = {"conduta": normalizar_texto_livre, "medicacao_outra": normalizar_texto_livre}
 
     class Meta:
         db_table = "reacao_hansenica"
@@ -1232,6 +1262,38 @@ class ReacaoHansenica(ModeloNormalizado):
         return self.medicacao in self.MEDICACOES_TERATOGENICAS
 
 
+class DispensacaoReacao(ModeloNormalizado):
+    """Entrega de medicação de uma reação, independente das doses de PQT."""
+
+    id_dispensacao = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    reacao = models.ForeignKey(
+        ReacaoHansenica, on_delete=models.PROTECT, related_name="dispensacoes"
+    )
+    data_dispensacao = models.DateField("data da dispensação", default=timezone.localdate)
+    medicacao = models.CharField(
+        "medicação dispensada", max_length=20, choices=ReacaoHansenica.Medicacao.choices
+    )
+    medicacao_outra = models.TextField("outra medicação", blank=True)
+    quantidade = models.PositiveIntegerField(
+        "quantidade de unidades", validators=(MinValueValidator(1),)
+    )
+    observacoes = models.TextField("observações", blank=True)
+
+    NORMALIZACAO = {
+        "observacoes": normalizar_texto_livre,
+        "medicacao_outra": normalizar_texto_livre,
+    }
+
+    class Meta:
+        db_table = "dispensacao_reacao"
+        verbose_name = "Dispensação de reação"
+        verbose_name_plural = "Dispensações de reação"
+        ordering = ("-data_dispensacao", "id_dispensacao")
+
+    def __str__(self) -> str:
+        return f"{self.get_medicacao_display()} - {self.reacao.pessoa}"
+
+
 class AcompanhamentoPosAlta(ModeloNormalizado):
     """Controle quinquenal: acompanhamento anual por 5 anos após a cura (ADR 06).
 
@@ -1246,7 +1308,7 @@ class AcompanhamentoPosAlta(ModeloNormalizado):
 
     id_acompanhamento = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     ano_acompanhamento = models.PositiveSmallIntegerField(
-        "ano de acompanhamento", validators=(MinValueValidator(1), MaxValueValidator(5))
+        "ano de acompanhamento", validators=(MinValueValidator(1),)
     )
     data_avaliacao = models.DateField("data da avaliação", default=timezone.localdate)
     resultado_baciloscopia = models.CharField(
@@ -1254,6 +1316,14 @@ class AcompanhamentoPosAlta(ModeloNormalizado):
         max_length=20,
         choices=ResultadoBaciloscopia.choices,
         blank=True,
+    )
+    indice_baciloscopico = models.DecimalField(
+        "índice baciloscópico",
+        max_digits=3,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=(MinValueValidator(0), MaxValueValidator(6)),
     )
     suspeita_falencia = models.BooleanField("suspeita de falência terapêutica", default=False)
     conduta = models.TextField("conduta", blank=True)
@@ -1279,17 +1349,23 @@ class AcompanhamentoPosAlta(ModeloNormalizado):
                 name="pos_alta_unico_por_ano",
             ),
             models.CheckConstraint(
-                condition=models.Q(ano_acompanhamento__gte=1)
-                & models.Q(ano_acompanhamento__lte=5),
-                name="pos_alta_ano_entre_1_e_5",
+                condition=models.Q(ano_acompanhamento__gte=1),
+                name="pos_alta_ano_positivo",
             ),
         )
-        indexes = (
-            models.Index(fields=("suspeita_falencia",), name="pos_alta_falencia_idx"),
-        )
+        indexes = (models.Index(fields=("suspeita_falencia",), name="pos_alta_falencia_idx"),)
 
     def __str__(self) -> str:
         return f"Ano {self.ano_acompanhamento} pós-alta de {self.confirmacao.pessoa.nome_completo}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if self.indice_baciloscopico is not None:
+            self.resultado_baciloscopia = (
+                self.ResultadoBaciloscopia.POSITIVA
+                if self.indice_baciloscopico > 0
+                else self.ResultadoBaciloscopia.NEGATIVA
+            )
+        super().save(*args, **kwargs)
 
 
 class AtendimentoMultidisciplinar(ModeloNormalizado):
@@ -1305,11 +1381,11 @@ class AtendimentoMultidisciplinar(ModeloNormalizado):
         SERVICO_SOCIAL = "SERVICO_SOCIAL", "Serviço Social"
         FISIOTERAPIA = "FISIOTERAPIA", "Fisioterapia"
         PSICOLOGIA = "PSICOLOGIA", "Psicologia"
+        AVALIACAO_MEDICA = "AVALIACAO_MEDICA", "Avaliação médica"
+        TECNICO_ENFERMAGEM = "TECNICO_ENFERMAGEM", "Técnico de enfermagem"
 
     id_atendimento = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    especialidade = models.CharField(
-        "especialidade", max_length=30, choices=Especialidade.choices
-    )
+    especialidade = models.CharField("especialidade", max_length=30, choices=Especialidade.choices)
     data_atendimento = models.DateField("data do atendimento", default=timezone.localdate)
     dados_atendimento = models.JSONField("dados do atendimento", default=dict, blank=True)
     evolucao = models.TextField("evolução", blank=True)
@@ -1337,9 +1413,7 @@ class AtendimentoMultidisciplinar(ModeloNormalizado):
         verbose_name = "Atendimento Multidisciplinar"
         verbose_name_plural = "Atendimentos Multidisciplinares"
         ordering = ("-data_atendimento",)
-        indexes = (
-            models.Index(fields=("especialidade",), name="multidisciplinar_espec_idx"),
-        )
+        indexes = (models.Index(fields=("especialidade",), name="multidisciplinar_espec_idx"),)
 
     def __str__(self) -> str:
         return f"{self.get_especialidade_display()} - {self.pessoa.nome_completo}"
@@ -1350,9 +1424,7 @@ class AtendimentoMultidisciplinar(ModeloNormalizado):
         Mesmo princípio do GIF: valor derivado nao pode contradizer os dados que estao
         ao lado dele na mesma ficha. Ver `vigilancia/multidisciplinar.py`.
         """
-        self.dados_atendimento = calcular_derivados(
-            self.especialidade, self.dados_atendimento
-        )
+        self.dados_atendimento = calcular_derivados(self.especialidade, self.dados_atendimento)
         super().save(*args, **kwargs)
 
 
@@ -1415,9 +1487,7 @@ class RegistroAuditoria(models.Model):
         UPDATED = "UPDATED", "Alteração"
         DELETED = "DELETED", "Exclusão"
 
-    id_registro_auditoria = models.UUIDField(
-        primary_key=True, default=uuid.uuid4, editable=False
-    )
+    id_registro_auditoria = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     acao = models.CharField("ação", max_length=10, choices=Acao.choices)
     modelo = models.CharField("modelo", max_length=100)
     # Texto, e não UUID: a trilha guarda o id de qualquer modelo, seja qual for o tipo.
@@ -1440,9 +1510,7 @@ class RegistroAuditoria(models.Model):
         verbose_name = "Registro de Auditoria"
         verbose_name_plural = "Registros de Auditoria"
         ordering = ("-criado_em",)
-        indexes = (
-            models.Index(fields=("modelo", "id_registro"), name="auditoria_registro_idx"),
-        )
+        indexes = (models.Index(fields=("modelo", "id_registro"), name="auditoria_registro_idx"),)
 
     def __str__(self) -> str:
         return f"{self.get_acao_display()} de {self.modelo} {self.id_registro}"

@@ -9,13 +9,8 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { listarUnidades } from "../api/recursos";
-import {
-  digitosDigitados,
-  formatarCartaoSus,
-  formatarCpf,
-  formatarTelefone,
-} from "../formato";
-import { Bloco, Campo, Marcacao, Selecao } from "./campos";
+import { digitosDigitados, formatarCartaoSus, formatarCpf, formatarTelefone } from "../formato";
+import { AreaTexto, Bloco, Campo, Marcacao, Selecao } from "./campos";
 import {
   Cor,
   Escolaridade,
@@ -30,6 +25,24 @@ import {
   type PayloadPessoa,
 } from "../types";
 
+const HISTORICO = [
+  {
+    campo: "alergias_medicamentosas",
+    descricao: "descricao_alergias_medicamentosas",
+    rotulo: "Alergias medicamentosas",
+  },
+  {
+    campo: "comorbidades",
+    descricao: "descricao_comorbidades",
+    rotulo: "Comorbidades",
+  },
+  {
+    campo: "medicamentos_em_uso",
+    descricao: "descricao_medicamentos_em_uso",
+    rotulo: "Medicamentos em uso",
+  },
+] as const;
+
 export function FichaCadastral({
   ficha,
   alterar,
@@ -42,7 +55,10 @@ export function FichaCadastral({
   /** Número do primeiro bloco, para encaixar na sequência da tela que o usa. */
   numeroInicial: number;
 }) {
-  const unidades = useQuery({ queryKey: ["unidades"], queryFn: listarUnidades });
+  const unidades = useQuery({
+    queryKey: ["unidades"],
+    queryFn: listarUnidades,
+  });
   const semUnidades = unidades.isSuccess && unidades.data.results.length === 0;
 
   return (
@@ -85,10 +101,11 @@ export function FichaCadastral({
         <Campo
           id="cpf"
           rotulo="CPF"
+          required
           inputMode="numeric"
           autoComplete="off"
           larguraClasse="sm:col-span-2"
-          dica="11 dígitos. Pode ficar em branco."
+          dica="11 dígitos. Um CPF por pessoa."
           value={formatarCpf(ficha.cpf)}
           erro={erros.cpf}
           onChange={(e) => alterar("cpf", digitosDigitados(e.target.value, 11) || null)}
@@ -102,9 +119,7 @@ export function FichaCadastral({
           dica="15 dígitos. Pode ficar em branco."
           value={formatarCartaoSus(ficha.cartao_sus)}
           erro={erros.cartao_sus}
-          onChange={(e) =>
-            alterar("cartao_sus", digitosDigitados(e.target.value, 15) || null)
-          }
+          onChange={(e) => alterar("cartao_sus", digitosDigitados(e.target.value, 15) || null)}
         />
         <Campo
           id="rg"
@@ -292,6 +307,37 @@ export function FichaCadastral({
             antes de registrar entradas.
           </p>
         )}
+      </Bloco>
+      <Bloco titulo="Histórico de saúde">
+        {HISTORICO.map(({ campo, descricao, rotulo }) => (
+          <div key={campo} className="space-y-2 sm:col-span-2">
+            <Selecao
+              id={campo}
+              rotulo={rotulo}
+              value={ficha[campo] === null ? "" : String(ficha[campo])}
+              erro={erros[campo]}
+              onChange={(e) => {
+                const valor = e.target.value === "" ? null : e.target.value === "true";
+                alterar(campo, valor);
+                if (valor !== true) alterar(descricao, "");
+              }}
+            >
+              <option value="">Não informado</option>
+              <option value="true">Sim</option>
+              <option value="false">Não</option>
+            </Selecao>
+            {ficha[campo] === true && (
+              <AreaTexto
+                id={descricao}
+                rotulo={`Quais? (${rotulo})`}
+                required
+                value={ficha[descricao]}
+                erro={erros[descricao]}
+                onChange={(e) => alterar(descricao, e.target.value)}
+              />
+            )}
+          </div>
+        ))}
       </Bloco>
     </>
   );

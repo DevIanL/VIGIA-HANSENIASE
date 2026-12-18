@@ -20,6 +20,7 @@ from rest_framework import serializers
 
 from vigilancia import normalizacao
 from vigilancia.ans import comparar_soma
+from vigilancia.indicadores import proxima_baciloscopia
 from vigilancia.models import (
     AcompanhamentoPosAlta,
     AtendimentoMultidisciplinar,
@@ -27,6 +28,7 @@ from vigilancia.models import (
     AvaliacaoClinica,
     AvaliacaoNeurologica,
     ConfirmacaoDiagnostico,
+    DispensacaoReacao,
     FeedbackTeste,
     InvestigacaoLaboratorial,
     Lesao,
@@ -57,6 +59,21 @@ class SerializerNormalizado(serializers.ModelSerializer[_M]):
             normalizacao.aplicar(mapa, data)
         return super().to_internal_value(data)
 
+    def get_fields(self) -> dict[str, Any]:
+        campos = super().get_fields()
+        filtros = {
+            Pessoa: "arquivado_em__isnull",
+            ConfirmacaoDiagnostico: "pessoa__arquivado_em__isnull",
+            AvaliacaoClinica: "pessoa__arquivado_em__isnull",
+            ReacaoHansenica: "pessoa__arquivado_em__isnull",
+        }
+        for campo in campos.values():
+            if isinstance(campo, serializers.PrimaryKeyRelatedField) and campo.queryset is not None:
+                filtro = filtros.get(campo.queryset.model)
+                if filtro:
+                    campo.queryset = campo.queryset.filter(**{filtro: True})
+        return campos
+
 
 class UnidadeSaudeSerializer(SerializerNormalizado[UnidadeSaude]):
     """Unidade de saúde de referência para a territorialização."""
@@ -74,9 +91,23 @@ class PessoaSerializer(SerializerNormalizado[Pessoa]):
     idade = serializers.ReadOnlyField()
     unidade_nome = serializers.CharField(source="unidade.nome_unidade", read_only=True)
 
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if not attrs.get("cpf", getattr(self.instance, "cpf", None)):
+            raise serializers.ValidationError({"cpf": "Informe o CPF."})
+        for campo in ("alergias_medicamentosas", "comorbidades", "medicamentos_em_uso"):
+            descricao = f"descricao_{campo}"
+            resposta = attrs.get(campo, getattr(self.instance, campo, None))
+            detalhe = attrs.get(descricao, getattr(self.instance, descricao, ""))
+            if resposta is True and not detalhe:
+                raise serializers.ValidationError({descricao: "Informe a descrição."})
+            if resposta is not True and (campo in attrs or descricao in attrs):
+                attrs[descricao] = ""
+        return attrs
+
     class Meta:
         model = Pessoa
-        fields = (
+        extra_kwargs = {"cpf": {"required": True, "allow_null": False, "allow_blank": False}}
+        fields: tuple[str, ...] = (
             "id_pessoa",
             "nome_completo",
             "data_nascimento",
@@ -88,6 +119,12 @@ class PessoaSerializer(SerializerNormalizado[Pessoa]):
             "sexo",
             "nome_mae",
             "nome_pai",
+            "alergias_medicamentosas",
+            "descricao_alergias_medicamentosas",
+            "comorbidades",
+            "descricao_comorbidades",
+            "medicamentos_em_uso",
+            "descricao_medicamentos_em_uso",
             "estado_civil",
             "cor",
             "escolaridade",
@@ -258,6 +295,11 @@ class ConfirmacaoDiagnosticoSerializer(SerializerNormalizado[ConfirmacaoDiagnost
 
     esta_ativo = serializers.ReadOnlyField()
     pessoa_nome = serializers.CharField(source="pessoa.nome_completo", read_only=True)
+    proxima_baciloscopia = serializers.SerializerMethodField()
+
+    def get_proxima_baciloscopia(self, obj: ConfirmacaoDiagnostico) -> str | None:
+        data = proxima_baciloscopia(obj)
+        return data.isoformat() if data is not None else None
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """Alta exige data e tipo juntos.
@@ -278,6 +320,12 @@ class ConfirmacaoDiagnosticoSerializer(SerializerNormalizado[ConfirmacaoDiagnost
             raise serializers.ValidationError(
                 {"data_alta": ["Informe a data da alta ao registrar o tipo de alta."]}
             )
+        if (
+            data_alta is None
+            and attrs.get("baciloscopia_alta", getattr(atual, "baciloscopia_alta", None))
+            is not None
+        ):
+            raise serializers.ValidationError({"baciloscopia_alta": "Informe a data da alta."})
         return attrs
 
     class Meta:
@@ -291,6 +339,9 @@ class ConfirmacaoDiagnosticoSerializer(SerializerNormalizado[ConfirmacaoDiagnost
             "esquema_terapeutico",
             "classificacao_epidemiologica",
             "modo_deteccao",
+            "baciloscopia_diagnostico",
+            "baciloscopia_alta",
+            "proxima_baciloscopia",
             "data_alta",
             "tipo_alta",
             "esta_ativo",
@@ -307,9 +358,7 @@ class RegistroDoseSerializer(SerializerNormalizado[RegistroDose]):
     perder precisão em ponto flutuante.
     """
 
-    paciente_nome = serializers.CharField(
-        source="confirmacao.pessoa.nome_completo", read_only=True
-    )
+    paciente_nome = serializers.CharField(source="confirmacao.pessoa.nome_completo", read_only=True)
 
     class Meta:
         model = RegistroDose
@@ -359,6 +408,17 @@ class PossuiContatoSerializer(SerializerNormalizado[PossuiContato]):
     contato_nome = serializers.CharField(source="contato.nome_completo", read_only=True)
     contato_status = serializers.CharField(source="contato.status_geral", read_only=True)
 
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        conduta = attrs.get("desfecho_conduta", getattr(self.instance, "desfecho_conduta", ""))
+        outra = attrs.get("conduta_outra", getattr(self.instance, "conduta_outra", "")).strip()
+        if conduta == PossuiContato.DesfechoConduta.OUTROS and not outra:
+            raise serializers.ValidationError({"conduta_outra": "Informe a conduta."})
+        if "desfecho_conduta" in attrs or "conduta_outra" in attrs:
+            attrs["conduta_outra"] = (
+                outra if conduta == PossuiContato.DesfechoConduta.OUTROS else ""
+            )
+        return attrs
+
     class Meta:
         model = PossuiContato
         fields = (
@@ -373,6 +433,7 @@ class PossuiContatoSerializer(SerializerNormalizado[PossuiContato]):
             "data_teste_rapido",
             "resultado_teste_rapido",
             "desfecho_conduta",
+            "conduta_outra",
         )
 
 
@@ -393,7 +454,7 @@ class CadastroContatoSerializer(PessoaSerializer):
         default=PossuiContato.TipoContato.DOMICILIAR,
     )
 
-    class Meta:
+    class Meta(PessoaSerializer.Meta):
         model = Pessoa
         fields = (
             *PessoaSerializer.Meta.fields,
@@ -404,9 +465,7 @@ class CadastroContatoSerializer(PessoaSerializer):
         read_only_fields = ("status_geral",)
 
 
-class ValidacaoPlanejamentoFamiliarSerializer(
-    SerializerNormalizado[ValidacaoPlanejamentoFamiliar]
-):
+class ValidacaoPlanejamentoFamiliarSerializer(SerializerNormalizado[ValidacaoPlanejamentoFamiliar]):
     """Validação mensal da enfermagem.
 
     `libera_dispensacao` é a resposta pronta para a tela da farmácia: a decisão de
@@ -449,6 +508,29 @@ class ReacaoHansenicaSerializer(SerializerNormalizado[ReacaoHansenica]):
     usa_medicamento_teratogenico = serializers.ReadOnlyField()
     pessoa_nome = serializers.CharField(source="pessoa.nome_completo", read_only=True)
 
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        atual = self.instance
+        medicacao = attrs.get("medicacao", getattr(atual, "medicacao", ""))
+        outra = attrs.get("medicacao_outra", getattr(atual, "medicacao_outra", ""))
+        if medicacao == ReacaoHansenica.Medicacao.OUTRA and not outra:
+            if atual is None or "medicacao" in attrs or "medicacao_outra" in attrs:
+                raise serializers.ValidationError({"medicacao_outra": "Informe a medicação."})
+        elif medicacao == ReacaoHansenica.Medicacao.OUTRA and "talidomida" in outra.casefold():
+            raise serializers.ValidationError(
+                {"medicacao": "Selecione Talidomida para a validação de planejamento familiar."}
+            )
+        elif medicacao != ReacaoHansenica.Medicacao.OUTRA and (
+            "medicacao" in attrs or "medicacao_outra" in attrs
+        ):
+            attrs["medicacao_outra"] = ""
+        inicio = attrs.get("data_inicio", getattr(atual, "data_inicio", None))
+        fim = attrs.get("data_fim", getattr(atual, "data_fim", None))
+        if inicio is not None and fim is not None and fim < inicio:
+            raise serializers.ValidationError(
+                {"data_fim": "A data de fim deve ser igual ou posterior ao início."}
+            )
+        return attrs
+
     class Meta:
         model = ReacaoHansenica
         fields = (
@@ -458,6 +540,7 @@ class ReacaoHansenicaSerializer(SerializerNormalizado[ReacaoHansenica]):
             "data_inicio",
             "data_fim",
             "medicacao",
+            "medicacao_outra",
             "esta_ativa",
             "usa_medicamento_teratogenico",
             "conduta",
@@ -469,12 +552,37 @@ class ReacaoHansenicaSerializer(SerializerNormalizado[ReacaoHansenica]):
         read_only_fields = ("classificacao",)
 
 
+class DispensacaoReacaoSerializer(SerializerNormalizado[DispensacaoReacao]):
+    class Meta:
+        model = DispensacaoReacao
+        fields = (
+            "id_dispensacao",
+            "reacao",
+            "data_dispensacao",
+            "medicacao",
+            "medicacao_outra",
+            "quantidade",
+            "observacoes",
+        )
+        read_only_fields = ("medicacao", "medicacao_outra")
+
+
 class AcompanhamentoPosAltaSerializer(SerializerNormalizado[AcompanhamentoPosAlta]):
     """Controle quinquenal pós-cura."""
 
-    paciente_nome = serializers.CharField(
-        source="confirmacao.pessoa.nome_completo", read_only=True
-    )
+    paciente_nome = serializers.CharField(source="confirmacao.pessoa.nome_completo", read_only=True)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        indice = attrs.get(
+            "indice_baciloscopico", getattr(self.instance, "indice_baciloscopico", None)
+        )
+        if indice is not None:
+            attrs["resultado_baciloscopia"] = (
+                AcompanhamentoPosAlta.ResultadoBaciloscopia.POSITIVA
+                if indice > 0
+                else AcompanhamentoPosAlta.ResultadoBaciloscopia.NEGATIVA
+            )
+        return attrs
 
     class Meta:
         model = AcompanhamentoPosAlta
@@ -483,6 +591,7 @@ class AcompanhamentoPosAltaSerializer(SerializerNormalizado[AcompanhamentoPosAlt
             "ano_acompanhamento",
             "data_avaliacao",
             "resultado_baciloscopia",
+            "indice_baciloscopico",
             "suspeita_falencia",
             "conduta",
             "confirmacao",
@@ -490,9 +599,7 @@ class AcompanhamentoPosAltaSerializer(SerializerNormalizado[AcompanhamentoPosAlt
         )
 
 
-class AtendimentoMultidisciplinarSerializer(
-    SerializerNormalizado[AtendimentoMultidisciplinar]
-):
+class AtendimentoMultidisciplinarSerializer(SerializerNormalizado[AtendimentoMultidisciplinar]):
     """Abas de Serviço Social, Fisioterapia e Psicologia no prontuário unificado."""
 
     pessoa_nome = serializers.CharField(source="pessoa.nome_completo", read_only=True)
